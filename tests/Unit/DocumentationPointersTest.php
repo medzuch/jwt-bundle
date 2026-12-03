@@ -122,7 +122,7 @@ final class DocumentationPointersTest extends TestCase
                 continue;
             }
 
-            $path = (string) $file->getPathname();
+            $path = $file->getPathname();
             $contents = file_get_contents($path);
 
             if (false === $contents) {

@@ -11,14 +11,17 @@
 > login), OIDC relying party (verify a third-party IdP's tokens via JWKS),
 > service-to-service caller, or all of the above in one process.
 >
-> **Status.** This is v1.2.0, which releases I9, the refresh-token contract: a
-> `Refresh\` namespace naming the four operations a session's other half needs
-> and a generator service to mint the opaque token, but no storage — §8.1 keeps
-> that out permanently, so what ships is a shape rather than an implementation.
-> v1.1.1 before it was a security patch: the guard that refuses a token minted
-> for something else was reading its header through a media-type comparison
-> `medzuch/jwt-php` 1.2.0 got wrong, so the floor is `^1.2.1` and the guard
-> covers Security Event Tokens beside access tokens.
+> **Status.** This is v1.3.0, which moves the floor to `medzuch/jwt-php ^1.3`:
+> that release adds the confirmation primitives the DPoP and mTLS rows build
+> on, and nothing this bundle does behaves differently yet. v1.2.0 before it
+> released I9, the refresh-token contract: a `Refresh\` namespace naming the
+> four operations a session's other half needs and a generator service to mint
+> the opaque token, but no storage — §8.1 keeps that out permanently, so what
+> ships is a shape rather than an implementation. v1.1.1 was a security patch:
+> the guard that refuses a token minted for something else was reading its
+> header through a media-type comparison `medzuch/jwt-php` 1.2.0 got wrong, so
+> it raised the floor to `^1.2.1` and the guard covers Security Event Tokens
+> beside access tokens.
 > Phase 5 shipped the pairs whose library half
 > already existed — encrypted tokens read and minted (C12, I8), Security Event
 > Tokens received and transmitted (C8, I7), ID tokens issued beside the
@@ -690,18 +693,26 @@ IdP issues an ID token  →  app's consumer "partner_idp"
   C12/I8, I6 — and the rows that needed nothing from it: K7, K8, C11, and C15,
   which turned out to be firewall configuration rather than code. I9 followed,
   as the contract §8.1 always meant it to be rather than as storage. Still
-  open: DPoP, mTLS binding, token exchange and introspection, all of which
-  begin as library work. D6 left the phase without being built: its recipe
+  open: DPoP, mTLS binding, token exchange and introspection. Token exchange
+  and introspection are not library work: the first is an HTTP grant whose
+  `act` and `may_act` claims `withClaim()` already writes, and the second
+  needs an HTTP client the library will not take on (Phase C of
+  `medzuch/jwt-php`'s `docs/15`). The binding half of mTLS and DPoP is in
+  `medzuch/jwt-php` 1.3.0; only DPoP's proof verification still waits on the
+  library. D6 left the phase without being built: its recipe
   would have had to be submitted to `symfony/recipes-contrib` rather than
   landing here, and DEC-9 records why that is worse than the commands we
   already ship.)*
   *(K7 landed first, and the order is worth recording: what the library already
   carries decides what is a bundle-sized change. JWE and SET are whole
   implementations in `medzuch/jwt-php` already, so C12/I8 and C8/I7 are wiring;
-  K7 needed nothing from it at all. DPoP and mTLS are the opposite — `cnf.jkt`
-  needs RFC 7638 thumbprints and `cnf.x5t#S256` needs certificate hashing,
-  neither of which exists there yet, so both begin as library work rather than
-  as a branch here.)*
+  K7 needed nothing from it at all. DPoP and mTLS were the opposite — `cnf.jkt`
+  needs RFC 7638 thumbprints and `cnf.x5t#S256` needs certificate hashing, and
+  1.2.1 had neither. 1.3.0 added both, with a typed `cnf`, so mTLS is now a
+  bundle-sized change: compare `CertificateThumbprint::ofPem()` of the
+  presented certificate with the token's `cnf.x5t#S256`. DPoP's binding is in
+  the library too, but verifying the DPoP proof is not, so DPoP still begins
+  as library work, Phase B of `medzuch/jwt-php`'s `docs/15`.)*
 
 Each phase is shippable on its own and adds no required configuration to
 applications already running the previous one.
@@ -817,7 +828,7 @@ moving part: a service that always answered "not revoked" would be a lookup per
 request buying nothing, and would appear in `debug:container` as revocation an
 application never asked for.
 
-**DEC-4 — Upstream gaps: closed. The bundle requires `medzuch/jwt-php ^1.2.1`.** All
+**DEC-4 — Upstream gaps: closed. The bundle requires `medzuch/jwt-php ^1.3`.** All
 four blockers v0.4 recorded were fixed upstream, backward compatibly, in 1.1.0:
 leeway on all three profile consumers, `string|non-empty-list<string>`
 audiences on `AccessTokenProfile::consumer()`, `?string $passphrase` on
@@ -826,7 +837,9 @@ audiences on `AccessTokenProfile::consumer()`, `?string $passphrase` on
 shape backstop that §4 now normalises for, and 1.2.1 fixed
 `MediaType::equivalent()`, which decides both the `cty` of an encrypted token
 (C12) and the `typ` an ID token must not carry (I6) — the floor names that
-patch because both checks were wrong without it. The library is on Packagist,
+patch because both checks were wrong without it. 1.3.0 added the confirmation
+primitives the DPoP and mTLS rows of §3.6 build on — RFC 7638 and RFC 8705
+thumbprints and a typed `cnf` — and the floor moved to it. The library is on Packagist,
 so it is an ordinary dependency rather than a VCS repository.
 
 *Reversed for `max_token_age` (C10), which this decision sent upstream and
@@ -942,7 +955,7 @@ that today: the container boots on an empty `medzuch_jwt`, which is what
 
 ---
 
-*Library API touchpoints (verified against `medzuch/jwt-php` v1.2.1 `src/`):*
+*Library API touchpoints (verified against `medzuch/jwt-php` v1.3.0 `src/`):*
 *`AccessTokenProfile::issuer()/consumer()` (audience list, leeway), `IdTokenProfile`,*
 *`SetProfile`,*
 *`ProfileConsumer::parse(string): ClaimsSet` (throws `JwtException`),*
