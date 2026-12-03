@@ -11,6 +11,12 @@ has been additive, with new sections inert until configured, so what the notes b
 behaviour an application already running could notice rather than configuration it must
 rewrite.
 
+## 1.2.0 → Unreleased
+
+**Nothing to do** beyond letting the library constraint move: the floor is now
+`medzuch/jwt-php ^1.3`. 1.3.0 only adds API, so an application on 1.2.1 upgrades without a
+change. If you pin the library to exactly 1.2.x, that pin has to move.
+
 ## 1.1.1 → 1.2.0
 
 **Nothing to do.** No configuration key is added, renamed or removed, no behaviour an

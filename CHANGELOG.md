@@ -11,6 +11,16 @@ a class or method signature would be.
 
 ## [Unreleased]
 
+### Changed
+
+- **The floor is `medzuch/jwt-php ^1.3`**, raised from `^1.2.1`. 1.3.0 adds
+  the confirmation primitives sender-constrained tokens are built from
+  (`Thumbprint`, `CertificateThumbprint`, `Confirmation`,
+  `ClaimsSet::confirmation()`, `AccessTokenBuilder::confirmedBy()`), which
+  the DPoP and mTLS rows of §3.6 in [`docs/plan.md`](docs/plan.md) need.
+  It is an additive release of the library: nothing in an application's
+  configuration changes, and nothing this bundle does behaves differently.
+
 ## [1.2.0] — 2026-09-03
 
 ### Added

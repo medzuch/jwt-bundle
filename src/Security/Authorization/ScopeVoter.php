@@ -48,6 +48,11 @@ final class ScopeVoter extends Voter
      * The wider type closes nothing: `$vote instanceof Vote` is false rather
      * than fatal where the class is absent, so a reason for the denial can be
      * added later without a version-conditional branch.
+     *
+     * @param mixed $vote Symfony's `?Vote` where it exists. Stated here so static analysis does not
+     *                    inherit the parent's `Vote|null`. From Symfony 8.2 that class uses
+     *                    `public private(set)`, which PHPStan will not reflect while its analysis
+     *                    window still includes PHP 8.3.
      */
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, mixed $vote = null): bool
     {
