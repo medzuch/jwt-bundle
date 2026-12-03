@@ -42,7 +42,7 @@ final class JwtIssuingEvent
 
     public function setClaim(string $name, mixed $value): void
     {
-        ReservedClaims::refuse([$name], 'A listener on JwtIssuingEvent');
+        ReservedClaims::refuse([$name], 'A listener on JwtIssuingEvent', bound: null !== $this->issuance->confirmation);
 
         $this->claims[$name] = $value;
     }
@@ -53,7 +53,7 @@ final class JwtIssuingEvent
         // writing: what a listener cannot set, it cannot delete either — and a
         // `scope` that configuration put there is exactly as deliberate as one
         // a listener would replace it with.
-        ReservedClaims::refuse([$name], 'A listener on JwtIssuingEvent', 'remove');
+        ReservedClaims::refuse([$name], 'A listener on JwtIssuingEvent', 'remove', null !== $this->issuance->confirmation);
 
         unset($this->claims[$name]);
     }

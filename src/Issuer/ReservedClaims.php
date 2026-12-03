@@ -19,6 +19,11 @@ use LogicException;
  * static claims and the arguments of `issue()` are places where someone decided
  * about a token they were looking at. A provider or a listener was not.
  *
+ * `cnf` joins the list for one token only: the one the caller bound with the
+ * `confirmation` argument of `issue()`. A hook that rewrote or removed that
+ * binding would turn a sender-constrained token into a bearer token. A token
+ * minted without one leaves `cnf` open to hooks, as it was before I10.
+ *
  * @internal
  */
 final class ReservedClaims
@@ -43,14 +48,20 @@ final class ReservedClaims
     /** @var list<string> */
     public const NAMES = [...self::REGISTERED, ...self::OWN];
 
+    /** Reserved only on a token `issue()` was given a confirmation for. */
+    public const CONFIRMATION = 'cnf';
+
     /**
      * @param list<string> $names claim names the hook wants to write
      * @param string       $verb  what it was trying to do, so the sentence
      *                            describes the line the stack trace points at
+     * @param bool         $bound whether the caller bound this token, which
+     *                            reserves `cnf` as well
      */
-    public static function refuse(array $names, string $origin, string $verb = 'set'): void
+    public static function refuse(array $names, string $origin, string $verb = 'set', bool $bound = false): void
     {
-        $reserved = array_values(array_intersect($names, self::NAMES));
+        $closed = $bound ? [...self::NAMES, self::CONFIRMATION] : self::NAMES;
+        $reserved = array_values(array_intersect($names, $closed));
 
         if ([] === $reserved) {
             return;
@@ -61,7 +72,7 @@ final class ReservedClaims
             $origin,
             $verb,
             '"' . implode('", "', $reserved) . '"',
-            '"' . implode('", "', self::NAMES) . '"',
+            '"' . implode('", "', $closed) . '"',
         ));
     }
 }

@@ -13,6 +13,17 @@ a class or method signature would be.
 
 ### Added
 
+- **Issuing certificate-bound tokens** (I10, RFC 8705 §3.1). `AccessTokenIssuer::issue()`
+  takes a trailing `?Confirmation $confirmation` and writes it as `cnf`, which a consumer with
+  `mtls` then holds the token to. The binding is written before claim providers and
+  `JwtIssuingEvent` listeners run. They can read it, from `TokenIssuance::$confirmation` and
+  from the claims, but setting or removing `cnf` on a bound token throws. A `cnf` from
+  `issuers.*.claims` is replaced by it, and one in the same call's `$claims` is refused. A token
+  minted without a confirmation leaves `cnf` to the hooks, as before.
+
+  `jwt:token:create --certificate client.pem` binds a token from the console, and
+  `TestTokenFactory::boundToCertificate($pem)` binds what a test mints.
+
 - **Certificate-bound access tokens** (C16, [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705.html)
   §3), as `consumers.<name>.mtls`. A consumer configured with it accepts a
   token whose `cnf.x5t#S256` matches the client certificate the request

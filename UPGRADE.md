@@ -22,6 +22,11 @@ can see them.
 `RejectionReason` gains `certificate_missing` and `certificate_mismatch`. Only a `match` on it
 without a `default` arm notices, and only once a consumer with `mtls` refuses something.
 
+`AccessTokenIssuer::issue()` gains a trailing `$confirmation` argument, and `TokenIssuance` a
+trailing constructor argument, both defaulting to null. A claim provider or listener that writes
+`cnf` keeps working, except on a token whose caller passed a confirmation, which no existing
+caller does.
+
 ## 1.2.0 → 1.3.0
 
 **Nothing to do** beyond letting the library constraint move: the floor is now

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Medzuch\JwtBundle\Issuer;
 
 use DateInterval;
+use LogicException;
+use Medzuch\Jwt\Jwt\Confirmation;
 use Medzuch\Jwt\Profile\AccessTokenBuilder;
 use Medzuch\Jwt\Profile\AccessTokenProfile;
 use Medzuch\JwtBundle\Event\JwtIssuedEvent;
@@ -25,6 +27,12 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  * The builder is filled before any of those sources run and the assembled map
  * is applied on top of it, so nothing here guards the registered claims: the
  * library refuses them in `withClaim()`, whoever sends them.
+ *
+ * A `confirmation` binds the token to the key its holder must prove (I10,
+ * RFC 7800 §3.1): to a client certificate for an `mtls` consumer (RFC 8705
+ * §3.1), or to a DPoP key. It is written as `cnf` before any hook runs, so
+ * providers and listeners see it, and none of them may change it. README
+ * "Issuing a certificate-bound token" has the call.
  *
  * Where the issuer has a {@see TokenEnvelope}, what it returns is that token
  * sealed in a JWE (I8). Everything above happens first and happens the same
@@ -52,8 +60,11 @@ final class AccessTokenIssuer
     /**
      * @param list<string>                $scopes
      * @param array<string, mixed>        $claims
-     * @param non-empty-list<string>|null $audience narrows `aud` for one token, for
-     *                                             minting to one of several resource servers; null uses the configured audience
+     * @param non-empty-list<string>|null $audience     narrows `aud` for one token, for
+     *                                                 minting to one of several resource servers; null uses the configured audience
+     * @param Confirmation|null           $confirmation binds the token to a key its holder proves, as `cnf`; null mints a bearer token
+     *
+     * @throws LogicException for a confirmation given alongside a `cnf` in $claims
      */
     public function issue(
         string $subject,
@@ -61,7 +72,18 @@ final class AccessTokenIssuer
         array $claims = [],
         ?int $ttl = null,
         ?array $audience = null,
+        ?Confirmation $confirmation = null,
     ): IssuedToken {
+        if (null !== $confirmation) {
+            if (array_key_exists(ReservedClaims::CONFIRMATION, $claims)) {
+                throw new LogicException('A token is bound once: pass the confirmation argument or a "cnf" claim, not both.');
+            }
+
+            // Among the caller's claims, so it replaces a `cnf` from
+            // configuration the way any argument of this call does.
+            $claims[ReservedClaims::CONFIRMATION] = $confirmation->toClaim();
+        }
+
         $lifetime = $ttl ?? $this->ttl;
 
         // The profile mints a `jti` of its own, and keeps it: what comes back
@@ -69,7 +91,7 @@ final class AccessTokenIssuer
         // this token later without parsing it open again.
         $jti = bin2hex(random_bytes(16));
 
-        $issuance = new TokenIssuance($this->name, $subject, $scopes, $audience ?? $this->audience, $lifetime, $jti);
+        $issuance = new TokenIssuance($this->name, $subject, $scopes, $audience ?? $this->audience, $lifetime, $jti, $confirmation);
 
         $builder = $this->profile->issue()
             ->subject($subject)
@@ -121,7 +143,7 @@ final class AccessTokenIssuer
         foreach ($this->providers as $provider) {
             $contributed = $provider->claimsFor($issuance);
 
-            ReservedClaims::refuse(array_keys($contributed), sprintf('Claim provider "%s"', $provider::class));
+            ReservedClaims::refuse(array_keys($contributed), sprintf('Claim provider "%s"', $provider::class), bound: null !== $issuance->confirmation);
 
             // array_replace, not array_merge: the claims map allows any JSON
             // object key, and array_merge renumbers integer-like string keys
