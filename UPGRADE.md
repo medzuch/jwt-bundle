@@ -11,6 +11,15 @@ has been additive, with new sections inert until configured, so what the notes b
 behaviour an application already running could notice rather than configuration it must
 rewrite.
 
+## 1.3.0 → Unreleased
+
+**Nothing to do.** `consumers.<name>.mtls` is new and inert until configured, and a consumer
+without it accepts exactly what it accepted before. That includes a certificate-bound token,
+which it still treats as a bearer token (DEC-10 in [`docs/plan.md`](docs/plan.md)).
+
+`RejectionReason` gains `certificate_missing` and `certificate_mismatch`. Only a `match` on it
+without a `default` arm notices, and only once a consumer with `mtls` refuses something.
+
 ## 1.2.0 → 1.3.0
 
 **Nothing to do** beyond letting the library constraint move: the floor is now

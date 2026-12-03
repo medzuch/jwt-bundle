@@ -30,8 +30,11 @@
 > metadata document (K8) and several tenants behind one firewall (C11). C15
 > needed no code anywhere: Symfony's own authenticator already declines a
 > request carrying no token, so optional identity is firewall configuration,
-> documented and pinned by the suite. Still open in the phase: DPoP and mTLS
-> binding, token exchange, and introspection. D6's Flex recipe is closed the
+> documented and pinned by the suite. C16 followed on the 1.3.0 floor: a
+> consumer with `mtls` holds a token to the client certificate it was bound to,
+> read from the request rather than through an authenticator of its own. Still
+> open in the phase: DPoP, the issuing half of mTLS binding (I10), token
+> exchange, and introspection. D6's Flex recipe is closed the
 > other way, by DEC-9: dropped rather than built.
 >
 > Phases 0 through 4 of §7 shipped in v1.0.0: PEM and JWK
@@ -260,6 +263,7 @@ default and adds no runtime cost when unconfigured.
 | C13 | `ScopeVoter` + `#[IsGranted('SCOPE_x')]`-style checks and an `is_granted_scope()` expression function. Scopes are read from the `scope` claim — the RFC's delimited string or a JSON list — through a `ProvidesScopes` user, so what decides is the user rather than the mode: `claims` builds one, a `custom` factory can, and so can a store-loaded user. The claim name is not configurable; `scp` and its like belong to a custom factory | Symfony voters | T2 |
 | C14 | Audience policy per consumer: `any` (RFC 7519 §4.1.3, the default) or `exclusive` — refuse a token addressed to anyone else, as RFC 9068 §3 asks. Not "exact match": a consumer answering to two names is addressed by either, so requiring the token to name *all* of them would refuse a legitimate one | library consumer + `AccessTokenHandler` | T2 |
 | C15 | Anonymous-friendly mode: verify a token if present, don't 401 when absent (public endpoints with optional identity). **Landed in Phase 5 as firewall configuration, not code**: Symfony's `access_token` authenticator declines a request carrying no token rather than failing it, so an access rule exempting the path is the whole feature. The authenticator this row allowed for was not needed — see the correction to DEC-1 in §9 | firewall config (documented + pinned by tests) | T3 |
+| C16 | Certificate-bound tokens (RFC 8705 §3): compare the token's `cnf.x5t#S256` with the client certificate the request presented. **Landed in Phase 5** as `consumers.<name>.mtls`, naming the one place the certificate arrives — a `server` variable when TLS ends at the web server running PHP, or a `header` a proxy writes, believed only from `framework.trusted_proxies` and only when it arrived once. A handler collaborator reading the request through `RequestStack`, so DEC-1 stays closed: no second credential has to be extracted, only a fact about the connection the first one came over. A token bound by any other method (`jkt`, or members the library does not model) is refused, since accepting it would turn it into a bearer token here; `required: false` admits unbound tokens during a migration. Two `RejectionReason` cases, because a proxy that stopped forwarding and a token in the wrong hands are different pages. Consumers without the block read no `cnf` at all (DEC-10) | `CertificateThumbprint`, `ClaimsSet::confirmation()` | T3 |
 
 ### 3.2 Issuer side — minting tokens
 
@@ -319,7 +323,8 @@ default and adds no runtime cost when unconfigured.
   (the native `access_token` one has no hook for a second header) plus replay
   protection on the proof's `jti` — reuses C9's denylist.
 - **mTLS-bound tokens (RFC 8705)** — compare `cnf.x5t#S256` to the client
-  certificate the proxy forwarded.
+  certificate the proxy forwarded. The comparison is C16; minting the binding
+  from `AccessTokenIssuer` is I10, still to come.
 - **Token exchange (RFC 8693)** and **client credentials** helpers for
   service-to-service calls; an outbound `HttpClient` decorator that attaches a
   cached machine token to internal API calls.
@@ -424,6 +429,8 @@ medzuch_jwt:
       leeway: 0
       max_token_age: 300
       denylist: { cache_pool: cache.app }
+      mtls:                          # hold a token to its client certificate (C16, RFC 8705)
+        header: X-SSL-Client-Cert    # from a trusted proxy; or server: SSL_CLIENT_CERT
       jwe:                           # read this consumer's tokens as encrypted ones (C12)
         keys: [payload_2026]
         allowed_key_management: [A256KW]
@@ -692,8 +699,9 @@ IdP issues an ID token  →  app's consumer "partner_idp"
   *(Shipped in v1.1.0: the pairs whose library half already existed — C8/I7,
   C12/I8, I6 — and the rows that needed nothing from it: K7, K8, C11, and C15,
   which turned out to be firewall configuration rather than code. I9 followed,
-  as the contract §8.1 always meant it to be rather than as storage. Still
-  open: DPoP, mTLS binding, token exchange and introspection. Token exchange
+  as the contract §8.1 always meant it to be rather than as storage, and C16
+  after the 1.3.0 floor. Still open: DPoP, mTLS binding's issuing half (I10),
+  token exchange and introspection. Token exchange
   and introspection are not library work: the first is an HTTP grant whose
   `act` and `may_act` claims `withClaim()` already writes, and the second
   needs an HTTP client the library will not take on (Phase C of
@@ -710,7 +718,8 @@ IdP issues an ID token  →  app's consumer "partner_idp"
   needs RFC 7638 thumbprints and `cnf.x5t#S256` needs certificate hashing, and
   1.2.1 had neither. 1.3.0 added both, with a typed `cnf`, so mTLS is now a
   bundle-sized change: compare `CertificateThumbprint::ofPem()` of the
-  presented certificate with the token's `cnf.x5t#S256`. DPoP's binding is in
+  presented certificate with the token's `cnf.x5t#S256`. C16 is that
+  comparison. DPoP's binding is in
   the library too, but verifying the DPoP proof is not, so DPoP still begins
   as library work, Phase B of `medzuch/jwt-php`'s `docs/15`.)*
 
@@ -953,9 +962,25 @@ that needs to be configured but no real default value exists". Nothing in §4 is
 that today: the container boots on an empty `medzuch_jwt`, which is what
 `GenerateKeyCommandTest` relies on to reach the command at all.
 
+**DEC-10 — a consumer without `mtls` does not read `cnf`.** C16 holds a token
+to its client certificate only where `consumers.<name>.mtls` asks for it.
+Everywhere else a certificate-bound token is accepted as a bearer token, exactly
+as it was before C16 existed. The stricter reading has a case: RFC 8705 §3 has a
+protected resource verify the binding of a bound token, and one that cannot
+check it could refuse it. But that would change what an application already
+running accepts, in a minor release, for every application using a third-party
+issuer that happens to bind its tokens. RFC 7800 §3.1 also tells a recipient
+to ignore confirmation members it does not understand, and a consumer that was
+never configured for certificates is that recipient. The cost is real and goes
+in the README: an application that receives bound tokens and does not configure
+`mtls` gets none of their protection. *Reopens at* 2.0, where refusing a `cnf`
+the consumer does not enforce can become the default, with an explicit opt-out.
+It reopens sooner as an opt-in key if a deployment asks for one before then.
+
 ---
 
 *Library API touchpoints (verified against `medzuch/jwt-php` v1.3.0 `src/`):*
+*`CertificateThumbprint::ofPem()/ofDer()`, `ClaimsSet::confirmation()` and `Confirmation`,*
 *`AccessTokenProfile::issuer()/consumer()` (audience list, leeway), `IdTokenProfile`,*
 *`SetProfile`,*
 *`ProfileConsumer::parse(string): ClaimsSet` (throws `JwtException`),*

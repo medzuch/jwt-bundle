@@ -11,6 +11,32 @@ a class or method signature would be.
 
 ## [Unreleased]
 
+### Added
+
+- **Certificate-bound access tokens** (C16, [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705.html)
+  §3), as `consumers.<name>.mtls`. A consumer configured with it accepts a
+  token whose `cnf.x5t#S256` matches the client certificate the request
+  presented, and refuses it over any other connection. The certificate comes
+  from a `server` variable when TLS ends at the web server running PHP
+  (`SSL_CLIENT_CERT`), or from a `header` a TLS-terminating proxy writes. A
+  header is believed only on a request from `framework.trusted_proxies`, and
+  only when it arrived once. `format` reads one PEM block, percent-encoded or
+  not (`pem`), or RFC 9440's `Client-Cert` (`rfc9440`).
+
+  A token bound by any other method, such as a DPoP key, is refused: accepting
+  it would make it a bearer token at this consumer. A token with no `cnf` is
+  refused too, unless `required: false` admits unbound tokens during a
+  migration.
+
+  **Two new `RejectionReason` cases.** `certificate_missing` means no
+  certificate this consumer believes arrived, which is usually the deployment.
+  `certificate_mismatch` means the token is bound to another certificate,
+  which is usually a token in the wrong hands. A `match` on the enum without a
+  `default` arm fails on them, as `BACKWARD-COMPATIBILITY.md` warns.
+
+  **A consumer without `mtls` is unchanged** and does not read `cnf` (DEC-10).
+  It accepts a bound token as a bearer token, as before.
+
 ## [1.3.0] — 2026-12-03
 
 ### Changed

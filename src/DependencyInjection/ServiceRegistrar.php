@@ -40,6 +40,7 @@ use Medzuch\JwtBundle\Security\AccessTokenHandler;
 use Medzuch\JwtBundle\Security\AccessTokenSuccessHandler;
 use Medzuch\JwtBundle\Security\Authorization\ScopeExpressionProvider;
 use Medzuch\JwtBundle\Security\Authorization\ScopeVoter;
+use Medzuch\JwtBundle\Security\Binding\CertificateBinding;
 use Medzuch\JwtBundle\Security\Extractor\CookieTokenExtractor;
 use Medzuch\JwtBundle\Security\Http\BearerEntryPoint;
 use Medzuch\JwtBundle\Security\Http\InsufficientScopeHandler;
@@ -103,7 +104,7 @@ final class ServiceRegistrar
          *     issuers: array<string, array{issuer: string, key: string, client_id: string, ttl: int, audience: list<string>, claims: array<string, mixed>, jwe?: array{key: string, key_management: string, content_encryption: string, replicated_claims: list<string>}}>,
          *     jwks: array{keys: list<string>, cache_max_age: int},
          *     remote_jwks: array<string, array{uri: string|null, discovery: string|null, http_client: string, request_factory: string|null, cache_pool: string|null, cache: string|null, cache_ttl: int, min_refresh: int, max_body_bytes: int}>,
-         *     consumers: array<string, array{issuer: string, audience: list<string>, audience_policy: string, keys: list<string>, remote_jwks: string|null, allowed_algorithms: list<string>, realm: string|null, leeway: int, token_type: string|null, required_claims: list<string>, max_token_age: int|null, denylist: array{service: string|null, cache_pool: string|null, cache: string|null, prefix: string}, user: array{mode: string, identity_claim: string, factory: string|null, roles: array{claim: string|null, separator: string|null, prefix: string, defaults: list<string>}}, jwe?: array{keys: list<string>, allowed_key_management: list<string>, allowed_content_encryption: list<string>}}>,
+         *     consumers: array<string, array{issuer: string, audience: list<string>, audience_policy: string, keys: list<string>, remote_jwks: string|null, allowed_algorithms: list<string>, realm: string|null, leeway: int, token_type: string|null, required_claims: list<string>, max_token_age: int|null, denylist: array{service: string|null, cache_pool: string|null, cache: string|null, prefix: string}, user: array{mode: string, identity_claim: string, factory: string|null, roles: array{claim: string|null, separator: string|null, prefix: string, defaults: list<string>}}, jwe?: array{keys: list<string>, allowed_key_management: list<string>, allowed_content_encryption: list<string>}, mtls?: array{header: string|null, server: string|null, format: string, required: bool}}>,
          *     id_tokens: array<string, array{issuer: string, client_id: string, keys: list<string>, remote_jwks: string|null, allowed_algorithms: list<string>, leeway: int}>,
          *     id_token_issuers: array<string, array{issuer: string, key: string, ttl: int, client_id: string|null}>,
          *     dispatchers: array<string, array{consumers: list<string>, realm: string|null}>,
@@ -189,7 +190,7 @@ final class ServiceRegistrar
      *     clock: string|null,
      *     logger: string|null,
      *     remote_jwks: array<string, array{http_client: string, request_factory: string|null, cache_pool: string|null, cache: string|null, ...}>,
-     *     consumers: array<string, array{denylist: array{service: string|null, cache_pool: string|null, cache: string|null, ...}, user: array{factory: string|null, ...}, ...}>,
+     *     consumers: array<string, array{denylist: array{service: string|null, cache_pool: string|null, cache: string|null, ...}, user: array{factory: string|null, ...}, mtls?: array<string, mixed>, ...}>,
      *     ...
      * } $config
      *
@@ -243,6 +244,13 @@ final class ServiceRegistrar
                 if (null !== $consumer['denylist'][$option]) {
                     $named[$path . '.denylist.' . $option] = ['id' => $consumer['denylist'][$option], 'hint' => null];
                 }
+            }
+
+            if (isset($consumer['mtls'])) {
+                $named[$path . '.mtls'] = [
+                    'id' => 'request_stack',
+                    'hint' => 'the client certificate is read from the request in flight. FrameworkBundle registers the request stack',
+                ];
             }
 
             if (null !== $consumer['user']['factory']) {
@@ -579,7 +587,7 @@ final class ServiceRegistrar
 
     /**
      * @param array<string, array{hmac: string|null, pem_private: string|null, pem_public: string|null, jwk_private: string|null, jwk_public: string|null, pem_passphrase: string|null, algorithm: string, kid: string|null}>                                                                                              $keys
-     * @param array<string, array{issuer: string, audience: list<string>, audience_policy: string, keys: list<string>, remote_jwks: string|null, allowed_algorithms: list<string>, realm: string|null, leeway: int, token_type: string|null, required_claims: list<string>, max_token_age: int|null, denylist: array{service: string|null, cache_pool: string|null, cache: string|null, prefix: string}, user: array{mode: string, identity_claim: string, factory: string|null, roles: array{claim: string|null, separator: string|null, prefix: string, defaults: list<string>}}, jwe?: array{keys: list<string>, allowed_key_management: list<string>, allowed_content_encryption: list<string>}}> $consumers
+     * @param array<string, array{issuer: string, audience: list<string>, audience_policy: string, keys: list<string>, remote_jwks: string|null, allowed_algorithms: list<string>, realm: string|null, leeway: int, token_type: string|null, required_claims: list<string>, max_token_age: int|null, denylist: array{service: string|null, cache_pool: string|null, cache: string|null, prefix: string}, user: array{mode: string, identity_claim: string, factory: string|null, roles: array{claim: string|null, separator: string|null, prefix: string, defaults: list<string>}}, jwe?: array{keys: list<string>, allowed_key_management: list<string>, allowed_content_encryption: list<string>}, mtls?: array{header: string|null, server: string|null, format: string, required: bool}}> $consumers
      * @param array<string, array{secret: string, algorithm: string, kid: string|null}> $jweKeys
      * @param array<string, array{uri: string|null, discovery: string|null, http_client: string, request_factory: string|null, cache_pool: string|null, cache: string|null, cache_ttl: int, min_refresh: int, max_body_bytes: int}>      $sets
      * @param array<string, string|null> $logLevels
@@ -677,8 +685,23 @@ final class ServiceRegistrar
                     $consumer['leeway'],
                     self::registerDenylist($services, $builder, $name, $consumer['denylist'], $consumer['leeway']),
                     service('event_dispatcher')->nullOnInvalid(),
+                    isset($consumer['mtls']) ? self::certificateBinding($consumer['mtls']) : null,
                 ]);
         }
+    }
+
+    /**
+     * @param array{header: string|null, server: string|null, format: string, required: bool} $mtls
+     */
+    private static function certificateBinding(array $mtls): InlineServiceConfigurator
+    {
+        return inline_service(CertificateBinding::class)->args([
+            service('request_stack'),
+            null === $mtls['header'] ? CertificateBinding::SOURCE_SERVER : CertificateBinding::SOURCE_HEADER,
+            $mtls['header'] ?? $mtls['server'],
+            $mtls['format'],
+            $mtls['required'],
+        ]);
     }
 
     /**

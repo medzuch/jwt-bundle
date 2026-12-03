@@ -9,6 +9,7 @@ use Medzuch\Jwt\Exception\JwtException;
 use Medzuch\JwtBundle\Event\JwtRejectedEvent;
 use Medzuch\JwtBundle\Event\JwtVerifiedEvent;
 use Medzuch\JwtBundle\Revocation\TokenDenylistInterface;
+use Medzuch\JwtBundle\Security\Binding\CertificateBinding;
 use Medzuch\JwtBundle\Security\Identity\UserResolverInterface;
 use Medzuch\JwtBundle\Security\Verification\TokenVerifierInterface;
 use Psr\Clock\ClockInterface;
@@ -31,7 +32,9 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
  * Who the token names, and what that becomes, is a
  * {@see UserResolverInterface}. README "Who the token turns out to be" has the
  * three modes; README "Audience policy" has why `exclusive` asks a different
- * question of `aud` than RFC 7519 §4.1.3 does.
+ * question of `aud` than RFC 7519 §4.1.3 does. A consumer configured with
+ * `mtls` holds a {@see CertificateBinding}, asked before the denylist so that
+ * a token in the wrong hands costs no lookup.
  *
  * @internal
  */
@@ -56,6 +59,7 @@ final class AccessTokenHandler implements AccessTokenHandlerInterface
         private readonly int $leewaySeconds = 0,
         private readonly ?TokenDenylistInterface $denylist = null,
         private readonly ?EventDispatcherInterface $events = null,
+        private readonly ?CertificateBinding $binding = null,
     ) {}
 
     public function getUserBadgeFrom(string $accessToken): UserBadge
@@ -65,6 +69,7 @@ final class AccessTokenHandler implements AccessTokenHandlerInterface
 
             $this->assertAddressedToNobodyElse($claims->audience());
             $this->assertFreshEnough($claims->issuedAt());
+            $this->binding?->assertHeldBy($claims);
             $this->assertNotRevoked($claims->jwtId());
 
             // Inside the try because naming the user reads claims, and
