@@ -692,9 +692,12 @@ IdP issues an ID token  →  app's consumer "partner_idp"
   which turned out to be firewall configuration rather than code. I9 followed,
   as the contract §8.1 always meant it to be rather than as storage. Still
   open: DPoP, mTLS binding, token exchange and introspection. Token exchange
-  and introspection begin as library work. The binding half of mTLS and DPoP
-  is in `medzuch/jwt-php` 1.3.0; only DPoP's proof verification still waits
-  on the library. D6 left the phase without being built: its recipe
+  and introspection are not library work: the first is an HTTP grant whose
+  `act` and `may_act` claims `withClaim()` already writes, and the second
+  needs an HTTP client the library will not take on (Phase C of
+  `medzuch/jwt-php`'s `docs/15`). The binding half of mTLS and DPoP is in
+  `medzuch/jwt-php` 1.3.0; only DPoP's proof verification still waits on the
+  library. D6 left the phase without being built: its recipe
   would have had to be submitted to `symfony/recipes-contrib` rather than
   landing here, and DEC-9 records why that is worse than the commands we
   already ship.)*
