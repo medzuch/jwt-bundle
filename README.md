@@ -876,8 +876,8 @@ a listener that logs them logs whatever they hold: subjects, emails, tenant ids.
 | `claims_refused` | a claim is missing, mistyped or refused — the identity claim included | usually a profile mismatch |
 | `keys_unavailable` | the key set would not fetch, or what came back is not usable key material | **an outage, not a verdict on the token** |
 | `identity_refused` | the token verified and named somebody, and the application refused them | your `custom` factory said no |
-| `certificate_missing` | a certificate-bound token arrived without a client certificate this consumer believes: none was forwarded, the header came from somewhere other than a trusted proxy, or what came is not one certificate | usually the deployment: a proxy that stopped forwarding, or a client that stopped presenting |
-| `certificate_mismatch` | the token is bound to a client certificate, and not the one presented | a token in the wrong hands |
+| `certificate_missing` | a certificate-bound token arrived without a client certificate this consumer believes: none was forwarded, the header came from somewhere other than a trusted proxy or came twice, or what came is not one certificate | the deployment (a proxy that stopped forwarding, a client that stopped presenting) or a certificate no handshake verified (an untrusted peer, a second copy). The message says which |
+| `certificate_mismatch` | the token is bound to a client certificate, and not the one presented | a token in the wrong hands, or a certificate renewed after its tokens were issued |
 | `other` | something with no bucket yet | read `cause` |
 
 The reasons are coarser than the library's exception classes on purpose: a case per exception
@@ -1624,7 +1624,7 @@ medzuch_jwt:
             keys: [default]
             allowed_algorithms: [HS256]
             mtls:
-                server: SSL_CLIENT_CERT   # or header: X-SSL-Client-Cert, from a trusted proxy
+                server: SSL_CLIENT_CERT   # or header: X-SSL-Client-Cert, set by the TLS proxy
 ```
 
 Then the consumer:
@@ -1649,12 +1649,22 @@ and the configuration names where:
 - **`server`**, when TLS ends at the web server that runs PHP. Apache's mod_ssl exports
   `SSL_CLIENT_CERT` with `SSLOptions +ExportCertData`. nginx in front of PHP-FPM passes
   `fastcgi_param SSL_CLIENT_CERT $ssl_client_escaped_cert;`.
-- **`header`**, when a proxy in front forwards it, e.g. nginx with
-  `proxy_set_header X-SSL-Client-Cert $ssl_client_escaped_cert;`. The header is believed only
-  on a request from one of `framework.trusted_proxies`, and only if it arrived once. Anybody can
-  send a header, and a proxy that appends instead of overwriting leaves the client's copy in
-  front of its own. Make the proxy set it, and strip it from every request that did not present
-  a certificate.
+- **`header`**, when a proxy in front ends TLS and forwards the certificate, e.g. nginx with
+  `proxy_set_header X-SSL-Client-Cert $ssl_client_escaped_cert;`.
+
+  **Here the proxy is the proof of possession.** PHP never sees the handshake, only a string,
+  and a certificate is public: anyone can put a victim's in a header. The header proves the
+  private key only if the proxy overwrites it from the certificate its handshake verified, and
+  drops it from every request that presented none. nginx's `proxy_set_header` does both, since
+  it replaces the client's header of that name and sends none when the value is empty. A proxy
+  that passes client headers through untouched does neither, so configure it to.
+
+  The bundle also ignores the header unless the request's immediate peer is one of
+  `framework.trusted_proxies`, and unless it came as one value. That stops PHP being reached
+  directly, past the proxy. It does not make up for a proxy that forwards the client's copy:
+  `trusted_proxies` says who may set `X-Forwarded-For`, and is often `private_ranges`, or
+  `REMOTE_ADDR`, which trusts every peer. Under PHP-FPM a repeated header arrives joined into one
+  string, which is then not one certificate and is refused for that reason.
 
 `format: pem`, the default, takes one PEM `CERTIFICATE` block. Its line breaks may be intact,
 folded into spaces, or percent-encoded as `$ssl_client_escaped_cert` writes them. `format:
@@ -1670,13 +1680,23 @@ self-signed client certificates. With nginx that is `ssl_verify_client optional_
 the TLS handshake already proved the client holds the key. Chain, expiry and revocation remain
 the business of whatever terminated TLS.
 
-**`jwt:token:inspect` has no request**, so a consumer with `mtls` reports a bound token as
-`certificate_missing` there. That is the verdict a request without a certificate would get.
+**A renewed certificate invalidates its tokens.** The thumbprint covers the whole certificate,
+so a renewal with the same key but a new serial or validity no longer matches tokens issued
+before it, even inside their `exp` (RFC 8705 §6.3). Have clients fetch a new token after
+renewing.
 
-**A consumer without `mtls` does not look at `cnf`**, and accepts a bound token as a bearer
-token, as it did before this existed. Refusing one would change what an application already
-running accepts, which a 1.x release does not do. §9 of [`docs/plan.md`](docs/plan.md) records
-this as DEC-10.
+**The certificate is the main request's.** `jwt:token:inspect` has no request, so a consumer
+with `mtls` reports a bound token as `certificate_missing` there, which is the verdict a request
+without a certificate would get. Code that calls the handler outside the request a token arrived
+on, such as a worker, gets whatever certificate the request stack holds.
+
+**A consumer without `mtls` does not look at `cnf`**, and accepts a certificate-bound token as a
+bearer token, as it did before this existed. That is the downgrade RFC 8705 is there to
+prevent. A binding holds only where it is checked, so one other consumer, firewall or service
+that accepts the same token without checking it makes the private key irrelevant. Configure
+`mtls` on every consumer that can receive bound tokens. 1.x keeps the old behaviour because
+refusing would change what an application already running accepts. §9 of
+[`docs/plan.md`](docs/plan.md) records this as DEC-10.
 
 ## Rotating a key
 
@@ -2712,8 +2732,9 @@ looking like rejected tokens at runtime:
   blank or over plaintext — a plaintext value that arrives from `%env(...)%` is refused when
   the resolver is built instead, since there is nothing to read at build
 - an `mtls` block naming both a `header` and a `server` variable, or neither, a header name that
-  is not an RFC 9110 field name, or a `server` variable named `HTTP_*` — that is a request header
-  any client can send, read around the trusted-proxy check
+  is not an RFC 9110 field name, or a `server` variable named `HTTP_*` or `REDIRECT_HTTP_*` —
+  that is a request header any client can send — or given as `%env(...)%`, which hides the name
+  that check needs
 - a `log_levels` entry that is not one of the eight PSR-3 levels, or any level at all with no
   `logger` to emit at it
 - a service this application does not have: `clock`, `logger`, a remote set's `http_client`,

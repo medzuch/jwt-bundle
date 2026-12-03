@@ -18,24 +18,26 @@ a class or method signature would be.
   token whose `cnf.x5t#S256` matches the client certificate the request
   presented, and refuses it over any other connection. The certificate comes
   from a `server` variable when TLS ends at the web server running PHP
-  (`SSL_CLIENT_CERT`), or from a `header` a TLS-terminating proxy writes. A
-  header is believed only on a request from `framework.trusted_proxies`, and
-  only when it arrived once. `format` reads one PEM block, percent-encoded or
-  not (`pem`), or RFC 9440's `Client-Cert` (`rfc9440`).
+  (`SSL_CLIENT_CERT`), or from a `header` a TLS-terminating proxy writes. The
+  proxy has to overwrite that header from its handshake. The bundle also
+  ignores it unless the immediate peer is in `framework.trusted_proxies` and it came as one value.
+  `format` reads one PEM block, percent-encoded or not (`pem`), or RFC 9440's
+  `Client-Cert` (`rfc9440`). A `server` variable named `REDIRECT_HTTP_*` is
+  refused at build like `HTTP_*`, and so is one given as `%env()%`.
 
-  A token bound by any other method, such as a DPoP key, is refused: accepting
-  it would make it a bearer token at this consumer. A token with no `cnf` is
+  A token whose `cnf` names no certificate, such as a DPoP key, is refused:
+  accepting it would make it a bearer token at this consumer. A token with no `cnf` is
   refused too, unless `required: false` admits unbound tokens during a
   migration.
 
   **Two new `RejectionReason` cases.** `certificate_missing` means no
-  certificate this consumer believes arrived, which is usually the deployment.
-  `certificate_mismatch` means the token is bound to another certificate,
-  which is usually a token in the wrong hands. A `match` on the enum without a
+  certificate this consumer believes arrived. `certificate_mismatch` means the
+  token is bound to another certificate. A `match` on the enum without a
   `default` arm fails on them, as `BACKWARD-COMPATIBILITY.md` warns.
 
   **A consumer without `mtls` is unchanged** and does not read `cnf` (DEC-10).
-  It accepts a bound token as a bearer token, as before.
+  It accepts a bound token as a bearer token, as before, which forfeits the
+  binding: configure `mtls` on every consumer that can receive bound tokens.
 
 ## [1.3.0] — 2026-12-03
 

@@ -267,10 +267,10 @@ medzuch_jwt:
             # Hold this consumer's tokens to the client certificate of the request they arrive on (RFC 8705 §3): a token whose `cnf.x5t#S256` names a certificate is accepted only over a connection that presented it. Name where the certificate arrives — `server` when TLS ends at the web server running PHP, `header` when a proxy forwards it — and exactly one of the two. A token bound by any other method, a DPoP key among them, is refused: this consumer would otherwise accept it as a bearer token.
             mtls:
 
-                # Request header a TLS-terminating proxy writes the client certificate into. Believed only on a request from one of `framework.trusted_proxies`, and only when it arrived once — the proxy must overwrite whatever the client sent, not append to it.
+                # Request header a TLS-terminating proxy writes the client certificate into. The proxy is the proof of possession: it must overwrite this header from the certificate its handshake verified, and drop it when none was presented. The bundle also ignores it unless the immediate peer is one of `framework.trusted_proxies` and it came as one value, which stops PHP being reached directly — not a trusted proxy that passes a client's copy through.
                 header:               null # Example: X-SSL-Client-Cert
 
-                # Server variable the web server running PHP puts the client certificate in: SSL_CLIENT_CERT under Apache mod_ssl, or whatever name an nginx `fastcgi_param` gives `$ssl_client_escaped_cert`.
+                # Server variable the web server running PHP puts the client certificate in: SSL_CLIENT_CERT under Apache mod_ssl, or whatever name an nginx `fastcgi_param` gives `$ssl_client_escaped_cert`. A literal, not an env reference: the name is validated, which is what keeps a client-sent HTTP_* header out, and Symfony refuses to validate a placeholder.
                 server:               null # Example: SSL_CLIENT_CERT
 
                 # How the certificate is written there. "pem" is one PEM CERTIFICATE block, its line breaks kept, folded into spaces or percent-encoded as nginx's `$ssl_client_escaped_cert` does. "rfc9440" is the `Client-Cert` header field: the DER, base64-encoded between colons.

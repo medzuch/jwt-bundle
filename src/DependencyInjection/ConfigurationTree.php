@@ -1090,7 +1090,7 @@ final class ConfigurationTree
         $children->scalarNode('header')
             ->defaultNull()
             ->cannotBeEmpty()
-            ->info('Request header a TLS-terminating proxy writes the client certificate into. Believed only on a request from one of `framework.trusted_proxies`, and only when it arrived once — the proxy must overwrite whatever the client sent, not append to it.')
+            ->info('Request header a TLS-terminating proxy writes the client certificate into. The proxy is the proof of possession: it must overwrite this header from the certificate its handshake verified, and drop it when none was presented. The bundle also ignores it unless the immediate peer is one of `framework.trusted_proxies` and it came as one value, which stops PHP being reached directly — not a trusted proxy that passes a client\'s copy through.')
             ->example('X-SSL-Client-Cert')
             ->validate()
                 ->ifTrue(static fn(mixed $value): bool => is_string($value) && 1 !== preg_match('/\A[!#$%&\'*+\-.^_`|~0-9A-Za-z]+\z/', $value))
@@ -1101,11 +1101,11 @@ final class ConfigurationTree
         $children->scalarNode('server')
             ->defaultNull()
             ->cannotBeEmpty()
-            ->info('Server variable the web server running PHP puts the client certificate in: SSL_CLIENT_CERT under Apache mod_ssl, or whatever name an nginx `fastcgi_param` gives `$ssl_client_escaped_cert`.')
+            ->info('Server variable the web server running PHP puts the client certificate in: SSL_CLIENT_CERT under Apache mod_ssl, or whatever name an nginx `fastcgi_param` gives `$ssl_client_escaped_cert`. A literal, not an env reference: the name is validated, which is what keeps a client-sent HTTP_* header out, and Symfony refuses to validate a placeholder.')
             ->example('SSL_CLIENT_CERT')
             ->validate()
-                ->ifTrue(static fn(mixed $value): bool => is_string($value) && 0 === stripos($value, 'HTTP_'))
-                ->thenInvalid('A server variable named HTTP_* is a request header PHP copied in, which any client can send. Name it under "header" instead, where it is believed only from a trusted proxy. Got %s')
+                ->ifTrue(static fn(mixed $value): bool => is_string($value) && 1 === preg_match(CertificateBinding::REQUEST_HEADER_VARIABLE, $value))
+                ->thenInvalid('A server variable named HTTP_* (or REDIRECT_HTTP_*) is a request header PHP copied in, which any client can send. Name it under "header" instead, behind a proxy that overwrites it. Got %s')
             ->end()
             ->end();
 

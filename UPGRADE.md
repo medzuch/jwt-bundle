@@ -15,7 +15,9 @@ rewrite.
 
 **Nothing to do.** `consumers.<name>.mtls` is new and inert until configured, and a consumer
 without it accepts exactly what it accepted before. That includes a certificate-bound token,
-which it still treats as a bearer token (DEC-10 in [`docs/plan.md`](docs/plan.md)).
+which it still treats as a bearer token (DEC-10 in [`docs/plan.md`](docs/plan.md)). If you
+receive certificate-bound tokens, that is a downgrade: configure `mtls` on every consumer that
+can see them.
 
 `RejectionReason` gains `certificate_missing` and `certificate_mismatch`. Only a `match` on it
 without a `default` arm notices, and only once a consumer with `mtls` refuses something.

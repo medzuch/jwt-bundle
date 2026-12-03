@@ -20,13 +20,19 @@ use Symfony\Component\HttpFoundation\RequestStack;
  *
  * Invariants a reviewer of the wiring needs:
  *
- *  - A token bound by any other method (`jkt`, or members the library does not
- *    model) is refused whatever `required` says. Accepting it would turn a
- *    sender-constrained token into a bearer token at the one consumer that did
- *    not check its binding.
- *  - A header is believed only from a trusted proxy, and only when it arrived
- *    once: a client can send the header itself, and a proxy that appends rather
- *    than replaces leaves the client's copy beside its own.
+ *  - A `cnf` that names no certificate (`jkt`, or only members the library
+ *    does not model) is refused whatever `required` says. Accepting it would
+ *    turn a sender-constrained token into a bearer token at the one consumer
+ *    that noticed `cnf`.
+ *  - A header proves possession only if the proxy overwrote it from the
+ *    handshake. The checks here — the peer is a trusted proxy, the header came
+ *    as one value — are defence in depth against PHP being reached directly,
+ *    not that proof: `trusted_proxies` says who may set `X-Forwarded-For`, and
+ *    PHP-FPM joins a repeated header into one string.
+ *  - The server variable's name is a literal the configuration has already
+ *    refused as `HTTP_*` or `REDIRECT_HTTP_*`: Symfony refuses `%env()%` on a
+ *    node that both cannot be empty and is validated, so no other name
+ *    reaches here.
  *  - A certificate that cannot be read is a missing one, never the library's
  *    `InvalidKeyException` — {@see RejectionReason::of()} files that under
  *    `keys_unavailable`, which pages somebody about the issuer.
@@ -42,6 +48,9 @@ final class CertificateBinding
 
     public const FORMAT_PEM = 'pem';
     public const FORMAT_RFC9440 = 'rfc9440';
+
+    /** Server variables PHP fills from request headers, which any client can send. */
+    public const REQUEST_HEADER_VARIABLE = '/\A(?:REDIRECT_)*HTTP_/i';
 
     /**
      * @param self::SOURCE_*  $source   where the certificate arrives

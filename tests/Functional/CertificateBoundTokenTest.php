@@ -50,6 +50,7 @@ final class CertificateBoundTokenTest extends WebTestCase
     private const NOW = '2026-01-01T00:00:00+00:00';
     private const PROXY = '10.0.0.1';
     private const HEADER = 'X-SSL-Client-Cert';
+    private const VARIABLE_ENV = 'JWT_TEST_CLIENT_CERT_VARIABLE';
 
     /** @var array<string, string> PEM by name, one key pair and one certificate each */
     private static array $certificates = [];
@@ -62,6 +63,7 @@ final class CertificateBoundTokenTest extends WebTestCase
     protected function tearDown(): void
     {
         Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
+        putenv(self::VARIABLE_ENV);
 
         parent::tearDown();
 
@@ -260,6 +262,48 @@ final class CertificateBoundTokenTest extends WebTestCase
         self::assertSame(RejectionReason::CertificateMissing, self::refusalReason(self::tokenBoundTo('alice')));
     }
 
+    #[TestDox('a header is read the way PHP delivers it, from its HTTP_* server variable')]
+    public function testHeaderFromServerVariables(): void
+    {
+        self::bootKernel(['medzuch_jwt' => self::configuration(['header' => self::HEADER])]);
+        Request::setTrustedProxies([self::PROXY], Request::HEADER_X_FORWARDED_FOR);
+
+        self::presenting(server: ['HTTP_X_SSL_CLIENT_CERT' => rawurlencode(self::certificate('alice'))], remote: self::PROXY);
+        self::assertSame('user-42', self::handler()->getUserBadgeFrom(self::tokenBoundTo('alice'))->getUserIdentifier());
+
+        self::presenting(server: ['HTTP_X_SSL_CLIENT_CERT' => rawurlencode(self::certificate('alice'))], remote: '192.0.2.7');
+        self::assertSame(RejectionReason::CertificateMissing, self::refusalReason(self::tokenBoundTo('alice')));
+    }
+
+    #[TestDox('a repeated header that PHP joined into one value is not one certificate')]
+    public function testHeaderJoinedByComma(): void
+    {
+        self::bootKernel(['medzuch_jwt' => self::configuration(['header' => self::HEADER])]);
+        Request::setTrustedProxies([self::PROXY], Request::HEADER_X_FORWARDED_FOR);
+
+        // PHP-FPM keeps one string per header name, so the count check never
+        // sees this pair. The PEM parser refusing a second block is what does.
+        $joined = self::certificate('mallory') . ', ' . self::certificate('alice');
+        self::presenting(server: ['HTTP_X_SSL_CLIENT_CERT' => $joined], remote: self::PROXY);
+
+        $failure = self::refuse(self::tokenBoundTo('alice'));
+
+        self::assertInstanceOf(RejectedTokenException::class, $failure);
+        self::assertSame(RejectionReason::CertificateMissing, $failure->reason);
+        self::assertStringContainsString('does not hold one client certificate', $failure->getMessage());
+    }
+
+    #[TestDox('a server variable from the environment is refused at build, since its name could not be checked')]
+    public function testServerVariableFromEnvironment(): void
+    {
+        putenv(self::VARIABLE_ENV . '=REDIRECT_HTTP_X_SSL_CLIENT_CERT');
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('cannot contain an environment variable');
+
+        self::bootKernel(['medzuch_jwt' => self::configuration(['server' => '%env(' . self::VARIABLE_ENV . ')%'])]);
+    }
+
     #[TestDox('RFC 9440\'s Client-Cert byte sequence is read as the DER it carries')]
     public function testRfc9440(): void
     {
@@ -348,6 +392,7 @@ final class CertificateBoundTokenTest extends WebTestCase
         yield 'both' => [['header' => self::HEADER, 'server' => 'SSL_CLIENT_CERT'], 'exactly one place'];
         yield 'header that is not a field name' => [['header' => 'X-Client Cert'], 'RFC 9110 §5.6.2 token'];
         yield 'server variable that is a request header' => [['server' => 'HTTP_X_SSL_CLIENT_CERT'], 'which any client can send'];
+        yield 'server variable that is a redirected request header' => [['server' => 'REDIRECT_REDIRECT_HTTP_X_SSL_CLIENT_CERT'], 'which any client can send'];
         yield 'unknown format' => [['server' => 'SSL_CLIENT_CERT', 'format' => 'der'], 'format'];
     }
 
