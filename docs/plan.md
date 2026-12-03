@@ -817,7 +817,7 @@ moving part: a service that always answered "not revoked" would be a lookup per
 request buying nothing, and would appear in `debug:container` as revocation an
 application never asked for.
 
-**DEC-4 — Upstream gaps: closed. The bundle requires `medzuch/jwt-php ^1.2.1`.** All
+**DEC-4 — Upstream gaps: closed. The bundle requires `medzuch/jwt-php ^1.3`.** All
 four blockers v0.4 recorded were fixed upstream, backward compatibly, in 1.1.0:
 leeway on all three profile consumers, `string|non-empty-list<string>`
 audiences on `AccessTokenProfile::consumer()`, `?string $passphrase` on
@@ -826,7 +826,9 @@ audiences on `AccessTokenProfile::consumer()`, `?string $passphrase` on
 shape backstop that §4 now normalises for, and 1.2.1 fixed
 `MediaType::equivalent()`, which decides both the `cty` of an encrypted token
 (C12) and the `typ` an ID token must not carry (I6) — the floor names that
-patch because both checks were wrong without it. The library is on Packagist,
+patch because both checks were wrong without it. 1.3.0 added the confirmation
+primitives the DPoP and mTLS rows of §3.6 build on — RFC 7638 and RFC 8705
+thumbprints and a typed `cnf` — and the floor moved to it. The library is on Packagist,
 so it is an ordinary dependency rather than a VCS repository.
 
 *Reversed for `max_token_age` (C10), which this decision sent upstream and
