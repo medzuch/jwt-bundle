@@ -64,6 +64,8 @@ final class CertificateBoundTokenTest extends WebTestCase
         Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
 
         parent::tearDown();
+
+        $this->restoreExceptionHandler();
     }
 
     /**
