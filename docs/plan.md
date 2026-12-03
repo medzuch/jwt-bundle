@@ -17,8 +17,9 @@
 > that out permanently, so what ships is a shape rather than an implementation.
 > v1.1.1 before it was a security patch: the guard that refuses a token minted
 > for something else was reading its header through a media-type comparison
-> `medzuch/jwt-php` 1.2.0 got wrong, so the floor is `^1.2.1` and the guard
-> covers Security Event Tokens beside access tokens.
+> `medzuch/jwt-php` 1.2.0 got wrong, so it raised the floor to `^1.2.1` and the
+> guard covers Security Event Tokens beside access tokens. The floor is now
+> `^1.3`, whose confirmation primitives the DPoP and mTLS rows build on.
 > Phase 5 shipped the pairs whose library half
 > already existed — encrypted tokens read and minted (C12, I8), Security Event
 > Tokens received and transmitted (C8, I7), ID tokens issued beside the
@@ -690,18 +691,23 @@ IdP issues an ID token  →  app's consumer "partner_idp"
   C12/I8, I6 — and the rows that needed nothing from it: K7, K8, C11, and C15,
   which turned out to be firewall configuration rather than code. I9 followed,
   as the contract §8.1 always meant it to be rather than as storage. Still
-  open: DPoP, mTLS binding, token exchange and introspection, all of which
-  begin as library work. D6 left the phase without being built: its recipe
+  open: DPoP, mTLS binding, token exchange and introspection. Token exchange
+  and introspection begin as library work. The binding half of mTLS and DPoP
+  is in `medzuch/jwt-php` 1.3.0; only DPoP's proof verification still waits
+  on the library. D6 left the phase without being built: its recipe
   would have had to be submitted to `symfony/recipes-contrib` rather than
   landing here, and DEC-9 records why that is worse than the commands we
   already ship.)*
   *(K7 landed first, and the order is worth recording: what the library already
   carries decides what is a bundle-sized change. JWE and SET are whole
   implementations in `medzuch/jwt-php` already, so C12/I8 and C8/I7 are wiring;
-  K7 needed nothing from it at all. DPoP and mTLS are the opposite — `cnf.jkt`
-  needs RFC 7638 thumbprints and `cnf.x5t#S256` needs certificate hashing,
-  neither of which exists there yet, so both begin as library work rather than
-  as a branch here.)*
+  K7 needed nothing from it at all. DPoP and mTLS were the opposite — `cnf.jkt`
+  needs RFC 7638 thumbprints and `cnf.x5t#S256` needs certificate hashing, and
+  1.2.1 had neither. 1.3.0 added both, with a typed `cnf`, so mTLS is now a
+  bundle-sized change: compare `CertificateThumbprint::ofPem()` of the
+  presented certificate with the token's `cnf.x5t#S256`. DPoP's binding is in
+  the library too, but verifying the DPoP proof is not, so DPoP still begins
+  as library work, Phase B of `medzuch/jwt-php`'s `docs/15`.)*
 
 Each phase is shippable on its own and adds no required configuration to
 applications already running the previous one.
@@ -944,7 +950,7 @@ that today: the container boots on an empty `medzuch_jwt`, which is what
 
 ---
 
-*Library API touchpoints (verified against `medzuch/jwt-php` v1.2.1 `src/`):*
+*Library API touchpoints (verified against `medzuch/jwt-php` v1.3.0 `src/`):*
 *`AccessTokenProfile::issuer()/consumer()` (audience list, leeway), `IdTokenProfile`,*
 *`SetProfile`,*
 *`ProfileConsumer::parse(string): ClaimsSet` (throws `JwtException`),*
