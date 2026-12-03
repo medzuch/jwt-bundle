@@ -187,8 +187,9 @@ suite keeps it that way. What the table adds is the distinction `final` cannot m
   said here rather than discovered. What a dashboard actually stores is the backed value, and
   those do not move: `expired`, `not_yet_valid`, `too_old`, `signature_invalid`, `unknown_key`,
   `algorithm_refused`, `wrong_issuer`, `wrong_audience`, `revoked`, `malformed`,
-  `claims_refused`, `keys_unavailable`, `identity_refused`, `other`, and `decryption_failed`,
-  which is the case C12 added and the demonstration of the paragraph above.
+  `claims_refused`, `keys_unavailable`, `identity_refused`, `other`, `decryption_failed`, which
+  is the case C12 added and the demonstration of the paragraph above, and `certificate_missing`
+  and `certificate_mismatch`, which C16 added.
 - **`JwtDataCollector`'s mutators are not yours.** The tracing decorator writes to it; an
   application reads it. The read side is what the table covers, and a panel of your own reads
   rows keyed `consumer`, `verdict` (`accepted` or `refused`), `reason`, `detail`, `identity`,

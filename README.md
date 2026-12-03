@@ -876,6 +876,8 @@ a listener that logs them logs whatever they hold: subjects, emails, tenant ids.
 | `claims_refused` | a claim is missing, mistyped or refused — the identity claim included | usually a profile mismatch |
 | `keys_unavailable` | the key set would not fetch, or what came back is not usable key material | **an outage, not a verdict on the token** |
 | `identity_refused` | the token verified and named somebody, and the application refused them | your `custom` factory said no |
+| `certificate_missing` | a certificate-bound token arrived without a client certificate this consumer believes: none was forwarded, the header came from somewhere other than a trusted proxy or came twice, or what came is not one certificate | the deployment (a proxy that stopped forwarding, a client that stopped presenting) or a certificate no handshake verified (an untrusted peer, a second copy). The message says which |
+| `certificate_mismatch` | the token is bound to a client certificate, and not the one presented | a token in the wrong hands, or a certificate renewed after its tokens were issued |
 | `other` | something with no bucket yet | read `cause` |
 
 The reasons are coarser than the library's exception classes on purpose: a case per exception
@@ -1601,6 +1603,100 @@ which is the provider's answer to give rather than a ceiling you impose on their
 **A token with no `iat` is refused rather than exempted.** RFC 9068 §2.2 requires it and the
 profile enforces it, so this cannot happen through the access-token path — but reading "no
 issuing time" as "young enough" would exempt exactly the tokens whose age cannot be checked.
+
+## Certificate-bound tokens
+
+A bearer token works for whoever holds it. A certificate-bound one
+([RFC 8705](https://www.rfc-editor.org/rfc/rfc8705.html)) carries the SHA-256 thumbprint of the
+client certificate it was issued to, as `cnf.x5t#S256`, and is good only over a mutual-TLS
+connection that presented that certificate. A token that leaks without its private key is
+useless. `mtls` turns the check on for one consumer:
+
+```yaml
+medzuch_jwt:
+    keys:
+        default: { hmac: '%env(JWT_SECRET)%', algorithm: HS256 }
+
+    consumers:
+        api:
+            issuer: '%env(APP_URL)%'
+            audience: '%env(APP_URL)%'
+            keys: [default]
+            allowed_algorithms: [HS256]
+            mtls:
+                server: SSL_CLIENT_CERT   # or header: X-SSL-Client-Cert, set by the TLS proxy
+```
+
+Then the consumer:
+
+- **accepts** a token whose `cnf.x5t#S256` matches the certificate on the request;
+- **refuses** one bound to a different certificate, as `certificate_mismatch`;
+- **refuses** a bound token when no certificate it can believe arrived, as `certificate_missing`;
+- **refuses** a token bound by any other method, a DPoP key (`cnf.jkt`) among them, as
+  `claims_refused`. Accepting it would make a sender-constrained token a bearer token at the one
+  consumer that did not check its binding;
+- **refuses** a token with no `cnf` at all, as `claims_refused`. Set `required: false` while
+  your issuer still mints unbound tokens: a bound token is held to its certificate either way.
+
+The response to every refusal is Symfony's `401` with `error="invalid_token"`, which is what
+RFC 8705 §3 asks for. The reason stays on `JwtRejectedEvent` and in the profiler.
+
+### Where the certificate comes from
+
+This bundle never sees TLS. Whatever ended the connection has to pass the certificate along,
+and the configuration names where:
+
+- **`server`**, when TLS ends at the web server that runs PHP. Apache's mod_ssl exports
+  `SSL_CLIENT_CERT` with `SSLOptions +ExportCertData`. nginx in front of PHP-FPM passes
+  `fastcgi_param SSL_CLIENT_CERT $ssl_client_escaped_cert;`.
+- **`header`**, when a proxy in front ends TLS and forwards the certificate, e.g. nginx with
+  `proxy_set_header X-SSL-Client-Cert $ssl_client_escaped_cert;`.
+
+  **Here the proxy is the proof of possession.** PHP never sees the handshake, only a string,
+  and a certificate is public: anyone can put a victim's in a header. The header proves the
+  private key only if the proxy overwrites it from the certificate its handshake verified, and
+  drops it from every request that presented none. nginx's `proxy_set_header` does both, since
+  it replaces the client's header of that name and sends none when the value is empty. A proxy
+  that passes client headers through untouched does neither, so configure it to.
+
+  The bundle also ignores the header unless the request's immediate peer is one of
+  `framework.trusted_proxies`, and unless it came as one value. That stops PHP being reached
+  directly, past the proxy. It does not make up for a proxy that forwards the client's copy:
+  `trusted_proxies` says who may set `X-Forwarded-For`, and is often `private_ranges`, or
+  `REMOTE_ADDR`, which trusts every peer. Under PHP-FPM a repeated header arrives joined into one
+  string, which is then not one certificate and is refused for that reason.
+
+`format: pem`, the default, takes one PEM `CERTIFICATE` block. Its line breaks may be intact,
+folded into spaces, or percent-encoded as `$ssl_client_escaped_cert` writes them. `format:
+rfc9440` takes the `Client-Cert` header field of
+[RFC 9440](https://www.rfc-editor.org/rfc/rfc9440.html): the DER in base64 between colons. A
+chain is refused rather than reduced to its first member, because which certificate
+authenticated the connection is the proxy's knowledge and not something to guess from order.
+Envoy's `x-forwarded-client-cert` is a list of `key=value` pairs, not a certificate, and is not
+read yet.
+
+**The binding needs the certificate, not a chain of trust above it.** RFC 8705 §2.2 allows
+self-signed client certificates. With nginx that is `ssl_verify_client optional_no_ca`, since
+the TLS handshake already proved the client holds the key. Chain, expiry and revocation remain
+the business of whatever terminated TLS.
+
+**A renewed certificate invalidates its tokens.** The thumbprint covers the whole certificate,
+so a renewal with the same key but a new serial or validity no longer matches tokens issued
+before it, even inside their `exp` (RFC 8705 §6.3). Have clients fetch a new token after
+renewing.
+
+**The certificate is the main request's.** `jwt:token:inspect` has no request, so a consumer
+with `mtls` reports a bound token as `certificate_missing` there, which is the verdict a request
+without a certificate would get. Code that calls the handler outside the request a token arrived
+on, such as a worker, gets whatever certificate the request stack holds.
+
+**A consumer without `mtls` does not look at `cnf`**, and accepts a certificate-bound token as a
+bearer token, as it did before this existed. That is the downgrade RFC 8705 is there to
+prevent. A binding holds only where it is checked, so one other consumer, firewall or service
+that accepts the same token without checking it makes the private key irrelevant. Configure
+`mtls` on every consumer that can receive bound tokens. 1.x keeps the old behaviour because
+refusing would change what an application already running accepts. §9 of
+[`docs/plan.md`](docs/plan.md) records this as DEC-10.
 
 ## Rotating a key
 
@@ -2635,11 +2731,16 @@ looking like rejected tokens at runtime:
 - a remote key set naming both a `uri` and a `discovery` issuer, or neither, or one of them
   blank or over plaintext — a plaintext value that arrives from `%env(...)%` is refused when
   the resolver is built instead, since there is nothing to read at build
+- an `mtls` block naming both a `header` and a `server` variable, or neither, a header name that
+  is not an RFC 9110 field name, or a `server` variable named `HTTP_*` or `REDIRECT_HTTP_*` —
+  that is a request header any client can send — or given as `%env(...)%`, which hides the name
+  that check needs
 - a `log_levels` entry that is not one of the eight PSR-3 levels, or any level at all with no
   `logger` to emit at it
 - a service this application does not have: `clock`, `logger`, a remote set's `http_client`,
   `request_factory`, `cache` or `cache_pool`, a consumer's `denylist.service`,
-  `denylist.cache`, `denylist.cache_pool` or `user.factory`. The message names the
+  `denylist.cache`, `denylist.cache_pool` or `user.factory`, or the request stack a consumer's
+  `mtls` reads the client certificate from. The message names the
   configuration key rather than the service id behind it, and says when the id is a default
   you never wrote — `psr18.http_client` without `framework.http_client` enabled, or `cache.app`
   without a cache

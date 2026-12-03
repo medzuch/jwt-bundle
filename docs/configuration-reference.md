@@ -263,6 +263,21 @@ medzuch_jwt:
 
                 # Prefix for the cache keys, so revocations do not collide with the rest of the pool. The rest of the key is a hash of the `jti`. PSR-16 §6 reserves {}()/\@: in keys, so those are refused here rather than by the store on every request.
                 prefix:               medzuch_jwt.revoked.
+
+            # Hold this consumer's tokens to the client certificate of the request they arrive on (RFC 8705 §3): a token whose `cnf.x5t#S256` names a certificate is accepted only over a connection that presented it. Name where the certificate arrives — `server` when TLS ends at the web server running PHP, `header` when a proxy forwards it — and exactly one of the two. A token bound by any other method, a DPoP key among them, is refused: this consumer would otherwise accept it as a bearer token.
+            mtls:
+
+                # Request header a TLS-terminating proxy writes the client certificate into. The proxy is the proof of possession: it must overwrite this header from the certificate its handshake verified, and drop it when none was presented. The bundle also ignores it unless the immediate peer is one of `framework.trusted_proxies` and it came as one value, which stops PHP being reached directly — not a trusted proxy that passes a client's copy through.
+                header:               null # Example: X-SSL-Client-Cert
+
+                # Server variable the web server running PHP puts the client certificate in: SSL_CLIENT_CERT under Apache mod_ssl, or whatever name an nginx `fastcgi_param` gives `$ssl_client_escaped_cert`. A literal, not an env reference: the name is validated, which is what keeps a client-sent HTTP_* header out, and Symfony refuses to validate a placeholder.
+                server:               null # Example: SSL_CLIENT_CERT
+
+                # How the certificate is written there. "pem" is one PEM CERTIFICATE block, its line breaks kept, folded into spaces or percent-encoded as nginx's `$ssl_client_escaped_cert` does. "rfc9440" is the `Client-Cert` header field: the DER, base64-encoded between colons.
+                format:               pem # One of "pem"; "rfc9440"
+
+                # Refuse a token that carries no `cnf` at all. Turn it off only while the issuer is still minting unbound tokens: a bound token is held to its certificate either way, and an unbound one is then a bearer token here.
+                required:             true
             user:
 
                 # Where the user comes from. "provider" asks the firewall's user provider, which is right when a store is the authority. "claims" builds the user from the token, which is right when the issuer is — a resource server verifying a third party's tokens usually has nothing to look up. "custom" hands the claims to a service of yours.

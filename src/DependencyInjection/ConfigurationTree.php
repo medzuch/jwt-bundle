@@ -10,6 +10,7 @@ use Medzuch\JwtBundle\Algorithm\ContentEncryptionAlgorithms;
 use Medzuch\JwtBundle\Algorithm\KeyManagementAlgorithms;
 use Medzuch\JwtBundle\Algorithm\SigningAlgorithms;
 use Medzuch\JwtBundle\Issuer\ReservedClaims;
+use Medzuch\JwtBundle\Security\Binding\CertificateBinding;
 use Medzuch\JwtBundle\Security\Http\Challenge;
 use Medzuch\JwtBundle\Security\Verification\NestedTokenVerifier;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
@@ -1011,6 +1012,8 @@ final class ConfigurationTree
             ->end()
             ->end();
 
+        self::configureCertificateBinding($consumer);
+
         $user = $consumer->arrayNode('user')
             ->addDefaultsIfNotSet()
             ->children();
@@ -1065,6 +1068,57 @@ final class ConfigurationTree
         $defaults->scalarPrototype()->cannotBeEmpty()->end();
         $defaults->defaultValue([]);
         self::rejectMaps($defaults, 'consumers.*.user.roles.defaults');
+    }
+
+    /**
+     * Absent unless written, like `jwe`: no defaults on the node itself, so a
+     * consumer that says nothing about certificates has no `mtls` key and the
+     * registration asks whether the block is there.
+     */
+    private static function configureCertificateBinding(NodeBuilder $consumer): void
+    {
+        $mtls = $consumer->arrayNode('mtls')
+            ->info('Hold this consumer\'s tokens to the client certificate of the request they arrive on (RFC 8705 §3): a token whose `cnf.x5t#S256` names a certificate is accepted only over a connection that presented it. Name where the certificate arrives — `server` when TLS ends at the web server running PHP, `header` when a proxy forwards it — and exactly one of the two. A token bound by any other method, a DPoP key among them, is refused: this consumer would otherwise accept it as a bearer token.');
+
+        $mtls->validate()
+            ->ifTrue(static fn(mixed $value): bool => is_array($value) && (null === ($value['header'] ?? null)) === (null === ($value['server'] ?? null)))
+            ->thenInvalid('medzuch_jwt.consumers.*.mtls names where the client certificate arrives, and exactly one place: "server" (e.g. SSL_CLIENT_CERT) when TLS ends at the web server running PHP, or "header" when a trusted proxy forwards it. Got %s')
+            ->end();
+
+        $children = $mtls->children();
+
+        $children->scalarNode('header')
+            ->defaultNull()
+            ->cannotBeEmpty()
+            ->info('Request header a TLS-terminating proxy writes the client certificate into. The proxy is the proof of possession: it must overwrite this header from the certificate its handshake verified, and drop it when none was presented. The bundle also ignores it unless the immediate peer is one of `framework.trusted_proxies` and it came as one value, which stops PHP being reached directly — not a trusted proxy that passes a client\'s copy through.')
+            ->example('X-SSL-Client-Cert')
+            ->validate()
+                ->ifTrue(static fn(mixed $value): bool => is_string($value) && 1 !== preg_match('/\A[!#$%&\'*+\-.^_`|~0-9A-Za-z]+\z/', $value))
+                ->thenInvalid('A header name is an RFC 9110 §5.6.2 token: letters, digits and !#$%%&\'*+-.^_`|~, nothing else. Got %s')
+            ->end()
+            ->end();
+
+        $children->scalarNode('server')
+            ->defaultNull()
+            ->cannotBeEmpty()
+            ->info('Server variable the web server running PHP puts the client certificate in: SSL_CLIENT_CERT under Apache mod_ssl, or whatever name an nginx `fastcgi_param` gives `$ssl_client_escaped_cert`. A literal, not an env reference: the name is validated, which is what keeps a client-sent HTTP_* header out, and Symfony refuses to validate a placeholder.')
+            ->example('SSL_CLIENT_CERT')
+            ->validate()
+                ->ifTrue(static fn(mixed $value): bool => is_string($value) && 1 === preg_match(CertificateBinding::REQUEST_HEADER_VARIABLE, $value))
+                ->thenInvalid('A server variable named HTTP_* (or REDIRECT_HTTP_*) is a request header PHP copied in, which any client can send. Name it under "header" instead, behind a proxy that overwrites it. Got %s')
+            ->end()
+            ->end();
+
+        $children->enumNode('format')
+            ->values([CertificateBinding::FORMAT_PEM, CertificateBinding::FORMAT_RFC9440])
+            ->defaultValue(CertificateBinding::FORMAT_PEM)
+            ->info('How the certificate is written there. "pem" is one PEM CERTIFICATE block, its line breaks kept, folded into spaces or percent-encoded as nginx\'s `$ssl_client_escaped_cert` does. "rfc9440" is the `Client-Cert` header field: the DER, base64-encoded between colons.')
+            ->end();
+
+        $children->booleanNode('required')
+            ->defaultTrue()
+            ->info('Refuse a token that carries no `cnf` at all. Turn it off only while the issuer is still minting unbound tokens: a bound token is held to its certificate either way, and an unbound one is then a bearer token here.')
+            ->end();
     }
 
     /**

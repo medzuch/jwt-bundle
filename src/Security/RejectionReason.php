@@ -101,6 +101,21 @@ enum RejectionReason: string
     /** The token verified, and the application refused the identity behind it. */
     case IdentityRefused = 'identity_refused';
 
+    /**
+     * A certificate-bound token arrived without a client certificate this
+     * consumer can believe: none was forwarded, the header came from somewhere
+     * other than a trusted proxy, or what arrived is not one certificate.
+     *
+     * Kept apart from {@see self::CertificateMismatch} because this one is
+     * usually the deployment — a proxy that stopped forwarding, or a client
+     * that stopped presenting — and that one is usually a token in the wrong
+     * hands.
+     */
+    case CertificateMissing = 'certificate_missing';
+
+    /** The token is bound to a client certificate (RFC 8705 §3), and not the one presented. */
+    case CertificateMismatch = 'certificate_mismatch';
+
     /** A failure this bundle has no bucket for; the exception on the event says more. */
     case Other = 'other';
 
