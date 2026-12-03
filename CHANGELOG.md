@@ -11,6 +11,8 @@ a class or method signature would be.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-03
+
 ### Changed
 
 - **The floor is `medzuch/jwt-php ^1.3`**, raised from `^1.2.1`. 1.3.0 adds
@@ -1101,7 +1103,8 @@ rotation and JWKS are the next phase, and only HMAC keys exist today.
   rulesets (`main` requires a pull request and merge commits; `v*` tags cannot
   be moved or deleted).
 
-[Unreleased]: https://github.com/medzuch/jwt-bundle/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/medzuch/jwt-bundle/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/medzuch/jwt-bundle/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/medzuch/jwt-bundle/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/medzuch/jwt-bundle/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/medzuch/jwt-bundle/compare/v1.0.0...v1.1.0

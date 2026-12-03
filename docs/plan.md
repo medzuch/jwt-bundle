@@ -11,15 +11,17 @@
 > login), OIDC relying party (verify a third-party IdP's tokens via JWKS),
 > service-to-service caller, or all of the above in one process.
 >
-> **Status.** This is v1.2.0, which releases I9, the refresh-token contract: a
-> `Refresh\` namespace naming the four operations a session's other half needs
-> and a generator service to mint the opaque token, but no storage — §8.1 keeps
-> that out permanently, so what ships is a shape rather than an implementation.
-> v1.1.1 before it was a security patch: the guard that refuses a token minted
-> for something else was reading its header through a media-type comparison
-> `medzuch/jwt-php` 1.2.0 got wrong, so it raised the floor to `^1.2.1` and the
-> guard covers Security Event Tokens beside access tokens. The floor is now
-> `^1.3`, whose confirmation primitives the DPoP and mTLS rows build on.
+> **Status.** This is v1.3.0, which moves the floor to `medzuch/jwt-php ^1.3`:
+> that release adds the confirmation primitives the DPoP and mTLS rows build
+> on, and nothing this bundle does behaves differently yet. v1.2.0 before it
+> released I9, the refresh-token contract: a `Refresh\` namespace naming the
+> four operations a session's other half needs and a generator service to mint
+> the opaque token, but no storage — §8.1 keeps that out permanently, so what
+> ships is a shape rather than an implementation. v1.1.1 was a security patch:
+> the guard that refuses a token minted for something else was reading its
+> header through a media-type comparison `medzuch/jwt-php` 1.2.0 got wrong, so
+> it raised the floor to `^1.2.1` and the guard covers Security Event Tokens
+> beside access tokens.
 > Phase 5 shipped the pairs whose library half
 > already existed — encrypted tokens read and minted (C12, I8), Security Event
 > Tokens received and transmitted (C8, I7), ID tokens issued beside the
