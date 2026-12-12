@@ -11,6 +11,11 @@ has been additive, with new sections inert until configured, so what the notes b
 behaviour an application already running could notice rather than configuration it must
 rewrite.
 
+## 1.4.0 → Unreleased
+
+**Nothing to do.** PHP 8.5 is added to the supported window, and nothing is removed from it. On
+PHP 8.5, Composer installs `medzuch/jwt-php` 1.4.0 or later, the first releases that allow 8.5.
+
 ## 1.3.0 → 1.4.0
 
 **Nothing to do.** `consumers.<name>.mtls` is new and inert until configured, and a consumer

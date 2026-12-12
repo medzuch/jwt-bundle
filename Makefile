@@ -6,6 +6,7 @@
 #   make install     — composer install
 #   make qa          — quality gate (CS + PHPStan + tests)
 #   make qa-84       — the same gate on PHP 8.4 (own container, own vendor/)
+#   make qa-85       — the same gate on PHP 8.5, the ceiling
 #   make symfony V=6.4.*  — re-resolve dependencies against one Symfony line
 #   make lowest      — the floor as an application installs it (CI's lowest leg)
 #
@@ -16,18 +17,20 @@
 
 DC      := docker compose
 EXEC    := $(DC) exec -T php
-# PHP 8.4 lives behind a compose profile, so it never starts with plain `up`.
+# PHP 8.4 and 8.5 live behind compose profiles, so they never start with plain `up`.
 DC84    := $(DC) --profile php84
 EXEC84  := $(DC84) exec -T php84
+DC85    := $(DC) --profile php85
+EXEC85  := $(DC85) exec -T php85
 
 # Symfony line to resolve against; matches the CI matrix (see DEC-2).
 V ?= 7.4.*
 
-.PHONY: help build up down sh install update test qa qa-84 test-84 lowest phpstan cs cs-fix symfony config-reference clean
+.PHONY: help build up down sh install update test qa qa-84 test-84 qa-85 test-85 lowest phpstan cs cs-fix symfony config-reference clean
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*##"; printf "Available targets:\n\n"} \
-	     /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	     /^[a-zA-Z0-9_-]+:.*?##/ {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 build: ## Build the dev image
 	$(DC) build
@@ -76,7 +79,7 @@ lowest: ## The floor as an application installs it; leaves it resolved there (ma
 	$(DC) exec -T -e SYMFONY_REQUIRE=6.4.* php composer update --prefer-lowest --prefer-stable
 	$(EXEC) vendor/bin/phpunit $(ARGS)
 
-qa-84: ## Quality gate on PHP 8.4 (the ceiling of the supported window)
+qa-84: ## Quality gate on PHP 8.4
 	$(DC84) up -d php84
 	$(EXEC84) composer install
 	$(EXEC84) composer qa
@@ -84,6 +87,15 @@ qa-84: ## Quality gate on PHP 8.4 (the ceiling of the supported window)
 test-84: ## Run the test suite on PHP 8.4
 	$(DC84) up -d php84
 	$(EXEC84) vendor/bin/phpunit $(ARGS)
+
+qa-85: ## Quality gate on PHP 8.5 (the ceiling of the supported window)
+	$(DC85) up -d php85
+	$(EXEC85) composer install
+	$(EXEC85) composer qa
+
+test-85: ## Run the test suite on PHP 8.5
+	$(DC85) up -d php85
+	$(EXEC85) vendor/bin/phpunit $(ARGS)
 
 clean: ## Remove generated artefacts
 	rm -rf var/ vendor/ .php-cs-fixer.cache

@@ -74,9 +74,14 @@ jobs:
       # or half the diagnosis is lost.
       fail-fast: false
       matrix:
-        # The supported window from DEC-2 in docs/plan.md. Symfony 8 requires
-        # PHP 8.4, and the library's ceiling is 8.4, so the corners are fixed:
-        # oldest supported Symfony on the PHP floor, newest on the ceiling.
+        # The supported window from DEC-2 in docs/plan.md: PHP 8.3 to 8.5,
+        # the library's window since jwt-php 1.4.0. The corners are fixed:
+        # oldest supported Symfony on the PHP floor, newest on the PHP ceiling.
+        #
+        # Symfony 8 runs on 8.4 and on 8.5. 8.4 is Symfony 8's own PHP floor,
+        # where an application that upgraded Symfony before PHP lands. 8.5 is
+        # the ceiling, and the only place both newest lines meet. The legs run
+        # in parallel, so the extra one costs runner minutes, not wall time.
         #
         # `8.*`, not `8.0.*`: composer.json allows `^8.0`, so pinning the leg to
         # the first minor would let 8.1 reach an application before it reaches
@@ -92,6 +97,8 @@ jobs:
           - { php: '8.3', symfony: '7.4.*' }
           - { php: '8.4', symfony: '7.4.*' }
           - { php: '8.4', symfony: '8.*' }
+          - { php: '8.5', symfony: '7.4.*' }
+          - { php: '8.5', symfony: '8.*' }
     env:
       XDEBUG_MODE: off
       SYMFONY_REQUIRE: ${{ matrix.symfony }}

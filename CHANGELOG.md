@@ -11,6 +11,15 @@ a class or method signature would be.
 
 ## [Unreleased]
 
+### Added
+
+- **PHP 8.5 support.** The constraint is `~8.3.0 || ~8.4.0 || ~8.5.0`, and CI
+  runs Symfony 7.4 and 8.x on 8.5 beside the existing legs. Nothing in `src/`
+  changed: the suite passes on 8.5 with deprecations failing the build. The
+  `medzuch/jwt-php` constraint stays `^1.3`. On PHP 8.5 Composer resolves
+  jwt-php 1.4.0, the first release that allows 8.5, without being told. The
+  Symfony window is unchanged.
+
 ## [1.4.0] — 2026-12-12
 
 ### Added

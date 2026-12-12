@@ -5,10 +5,14 @@
 #   - Xdebug   (loaded but off by default; toggle per-run with XDEBUG_MODE)
 #   - composer (grafted from the official `composer:2` image)
 #
-# The supported window is PHP 8.3 and 8.4 (see composer.json). The default is
-# the *floor*, because that is the version a change can break by accident;
-# override to test the ceiling:
+# The supported window is PHP 8.3, 8.4 and 8.5 (see composer.json). The
+# default is the *floor*, because that is the version a change can break by
+# accident; override to test the rest of the window:
 #   docker compose --profile php84 up -d php84   (see docker-compose.yml)
+#   docker compose --profile php85 up -d php85
+#
+# Nothing here runs `docker-php-ext-install opcache`: on 8.5 images OPcache is
+# built in and that command fails, so the same recipe builds all three.
 ARG PHP_VERSION=8.3
 
 FROM php:${PHP_VERSION}-cli-alpine

@@ -24,7 +24,7 @@ Works for any of these roles, in any combination:
 > and the suite holds the package to it. See [`docs/plan.md`](docs/plan.md) for the full design
 > and what is still ahead.
 
-Requires PHP 8.3 / 8.4 and Symfony 6.4 LTS, 7.4 LTS or 8.x.
+Requires PHP 8.3 / 8.4 / 8.5 and Symfony 6.4 LTS, 7.4 LTS or 8.x.
 
 ## Installation
 
