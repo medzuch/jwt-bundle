@@ -11,7 +11,7 @@ has been additive, with new sections inert until configured, so what the notes b
 behaviour an application already running could notice rather than configuration it must
 rewrite.
 
-## 1.4.0 → Unreleased
+## 1.4.0 → 1.5.0
 
 **Nothing to do.** PHP 8.5 is added to the supported window, and nothing is removed from it. On
 PHP 8.5, Composer installs `medzuch/jwt-php` 1.4.0 or later, the first releases that allow 8.5.

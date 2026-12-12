@@ -24,7 +24,7 @@ services:
       # answer, and since 1.0.0 the guess composer would otherwise make is also
       # the right one — this just says so without the warning. Bumped by the
       # release stamp, with the changelog section it names.
-      COMPOSER_ROOT_VERSION: 1.1.x-dev
+      COMPOSER_ROOT_VERSION: 1.5.x-dev
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
     extra_hosts:
       # Lets Xdebug reach the host on Linux Docker engines (incl. WSL2).
@@ -52,7 +52,7 @@ services:
     environment:
       COMPOSER_CACHE_DIR: /tmp/composer-cache
       COMPOSER_ALLOW_SUPERUSER: 1
-      COMPOSER_ROOT_VERSION: 1.1.x-dev
+      COMPOSER_ROOT_VERSION: 1.5.x-dev
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -75,7 +75,7 @@ services:
     environment:
       COMPOSER_CACHE_DIR: /tmp/composer-cache
       COMPOSER_ALLOW_SUPERUSER: 1
-      COMPOSER_ROOT_VERSION: 1.1.x-dev
+      COMPOSER_ROOT_VERSION: 1.5.x-dev
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
