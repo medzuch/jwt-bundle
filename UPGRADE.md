@@ -11,7 +11,7 @@ has been additive, with new sections inert until configured, so what the notes b
 behaviour an application already running could notice rather than configuration it must
 rewrite.
 
-## 1.3.0 → Unreleased
+## 1.3.0 → 1.4.0
 
 **Nothing to do.** `consumers.<name>.mtls` is new and inert until configured, and a consumer
 without it accepts exactly what it accepted before. That includes a certificate-bound token,

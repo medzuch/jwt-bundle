@@ -11,10 +11,13 @@
 > login), OIDC relying party (verify a third-party IdP's tokens via JWKS),
 > service-to-service caller, or all of the above in one process.
 >
-> **Status.** This is v1.3.0, which moves the floor to `medzuch/jwt-php ^1.3`:
-> that release adds the confirmation primitives the DPoP and mTLS rows build
-> on, and nothing this bundle does behaves differently yet. v1.2.0 before it
-> released I9, the refresh-token contract: a `Refresh\` namespace naming the
+> **Status.** This is v1.4.0, which releases certificate-bound tokens
+> (RFC 8705): a consumer with `mtls` holds a token to the client certificate of
+> the request it arrives on (C16), and `issue()` takes the confirmation to
+> write into the tokens it mints (I10). A consumer without `mtls` accepts a
+> bound token as a bearer token, as before (DEC-10). v1.3.0 before it moved the
+> floor to `medzuch/jwt-php ^1.3`, whose confirmation primitives both build on.
+> v1.2.0 released I9, the refresh-token contract: a `Refresh\` namespace naming the
 > four operations a session's other half needs and a generator service to mint
 > the opaque token, but no storage — §8.1 keeps that out permanently, so what
 > ships is a shape rather than an implementation. v1.1.1 was a security patch:
@@ -30,12 +33,11 @@
 > metadata document (K8) and several tenants behind one firewall (C11). C15
 > needed no code anywhere: Symfony's own authenticator already declines a
 > request carrying no token, so optional identity is firewall configuration,
-> documented and pinned by the suite. C16 followed on the 1.3.0 floor: a
-> consumer with `mtls` holds a token to the client certificate it was bound to,
-> read from the request rather than through an authenticator of its own, and
-> I10 is its issuing half: `issue()` takes the confirmation to write. Still
-> open in the phase: DPoP, token exchange, and introspection. D6's Flex recipe is closed the
-> other way, by DEC-9: dropped rather than built.
+> documented and pinned by the suite. C16 and I10 followed on the 1.3.0 floor,
+> the certificate read from the request rather than through an authenticator
+> of its own. Still open in the phase: DPoP, token exchange, and
+> introspection. D6's Flex recipe is closed the other way, by DEC-9: dropped
+> rather than built.
 >
 > Phases 0 through 4 of §7 shipped in v1.0.0: PEM and JWK
 > key sources, named keys and rotation, the JWKS publisher, `jwt:key:generate`;
