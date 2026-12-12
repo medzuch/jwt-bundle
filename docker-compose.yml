@@ -33,7 +33,7 @@ services:
     stdin_open: true
     command: tail -f /dev/null
 
-  # Same image recipe on the other end of the supported window. Opt-in via the
+  # Same image recipe on the rest of the supported window. Opt-in via the
   # `php84` profile, so a plain `docker compose up -d` stays one container. It
   # gets its own `vendor/` (a named volume shadowing the bind mount) because
   # dependencies resolved by one runtime must not be reused by the other —
@@ -60,6 +60,30 @@ services:
     stdin_open: true
     command: tail -f /dev/null
 
+  # The ceiling of the window, on the same terms as php84.
+  php85:
+    profiles: [php85]
+    build:
+      context: ./docker
+      args:
+        PHP_VERSION: '8.5'
+    working_dir: /app
+    volumes:
+      - .:/app
+      - vendor-php85:/app/vendor
+      - composer-cache:/tmp/composer-cache
+    environment:
+      COMPOSER_CACHE_DIR: /tmp/composer-cache
+      COMPOSER_ALLOW_SUPERUSER: 1
+      COMPOSER_ROOT_VERSION: 1.1.x-dev
+      XDEBUG_MODE: "${XDEBUG_MODE:-off}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    tty: true
+    stdin_open: true
+    command: tail -f /dev/null
+
 volumes:
   composer-cache:
   vendor-php84:
+  vendor-php85:

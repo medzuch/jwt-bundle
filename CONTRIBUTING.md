@@ -115,7 +115,7 @@ passes — so that stays a reviewer's to catch, and it has been caught already.
 
 ## Supported versions
 
-PHP 8.3 and 8.4; Symfony `^6.4 || ^7.4 || ^8.0`. The CI matrix is the promise —
+PHP 8.3, 8.4 and 8.5; Symfony `^6.4 || ^7.4 || ^8.0`. The CI matrix is the promise —
 a constraint may only claim what the matrix tests. Version-conditional code in
 `src/` is a signal to raise the floor, not to add the branch (see DEC-2 in
 [`docs/plan.md`](docs/plan.md) §9).

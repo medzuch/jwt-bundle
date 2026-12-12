@@ -95,7 +95,7 @@
    kinds, multiple issuers, multiple keys. The config tree is *named
    collections* from day one (§4), even when the first release only exercises
    the `default` entry — retrofitting names later is a BC break.
-6. **Target versions.** PHP 8.3 and 8.4 (the library's window), Symfony 6.4 LTS,
+6. **Target versions.** PHP 8.3, 8.4 and 8.5 (the library's window), Symfony 6.4 LTS,
    7.4 LTS and 8.x — DEC-2 in §9 has the matrix and why 7.0–7.3 are excluded.
    `symfony/security-bundle` is a hard requirement; HTTP client, cache,
    Doctrine, Monolog are all optional integrations.
@@ -798,7 +798,7 @@ access rule, and exempting the path is the entire capability. C15 landed as
 documentation and tests over configuration that already worked, with no
 authenticator and no bundle code. DPoP remains the only live reason to reopen.
 
-**DEC-2 — Supported versions: PHP `~8.3.0 || ~8.4.0`, Symfony `^6.4 || ^7.4 || ^8.0`.**
+**DEC-2 — Supported versions: PHP `~8.3.0 || ~8.4.0 || ~8.5.0`, Symfony `^6.4 || ^7.4 || ^8.0`.**
 v0.4's "6.4 LTS and 7.x" was written before Symfony 7.4 LTS and 8.0 shipped.
 7.0–7.3 have all reached end of life, so requiring `^7.4` excludes only
 unmaintained minors; 6.4 stays because its security window runs to November
@@ -822,6 +822,17 @@ Two things to know before doing it: `treatPhpDocTypesAsCertain` stays off either
 way, since that conflict is Symfony 8 against 7.4 as well, and one of the two
 6.4 legs is the `--prefer-lowest` one, which has to move to the new floor
 rather than disappear with 6.4.
+
+*Reviewed 2026-12-12:* PHP 8.5 joins the window, in a minor (1.5.0), because
+`medzuch/jwt-php` 1.4.0 widened to 8.5 in a minor and nothing in `src/` needed
+a version branch: the suite passes on 8.5 with deprecations failing the build.
+The library constraint stays `^1.3`. Composer picks 1.4 on 8.5 by itself, and
+the `--prefer-lowest` leg on 8.3 keeps testing 1.3. The matrix gains 7.4 and
+8.x on 8.5, and keeps 8.x on 8.4, which is Symfony 8's own PHP floor and where
+an application that upgraded Symfony before PHP lands. The Symfony floor did
+not move. The review above schedules `^7.4` for "the release after" November
+2026, but `BACKWARD-COMPATIBILITY.md` makes raising a floor a major release, so
+it waits for the next major or for a decision to make one.
 
 **DEC-3 — Revocation: `TokenDenylistInterface`, a `NullDenylist` default and a
 PSR-16 implementation in-tree; no Doctrine entity, now or later.** A denylist
