@@ -151,6 +151,12 @@ final class CreateTokenCommand extends Command
             return Command::INVALID;
         }
 
+        if (self::isBlank($input->getOption('certificate'))) {
+            $io->error('--certificate names a PEM file, and is not empty.');
+
+            return Command::INVALID;
+        }
+
         $certificate = self::string($input, 'certificate');
         $confirmation = null;
 
@@ -164,7 +170,7 @@ final class CreateTokenCommand extends Command
             $confirmation = self::confirmation($certificate);
 
             if (!$confirmation instanceof Confirmation) {
-                $io->error(sprintf('--certificate names a readable file holding one PEM certificate: %s.', $confirmation));
+                $io->error(sprintf('--certificate: %s.', $confirmation));
 
                 return Command::INVALID;
             }
@@ -209,15 +215,23 @@ final class CreateTokenCommand extends Command
         $io->section('Token');
         $io->writeln($token->value);
 
-        $io->definitionList(
+        $rows = [
             ['Issuer' => $name],
             ['Subject' => $subject],
             ['Scopes' => [] === $scopes ? '(none)' : implode(' ', $scopes)],
             ['Audience' => [] === $audience ? '(the issuer\'s)' : implode(', ', $audience)],
             ['Expires in' => sprintf('%d seconds', $token->expiresIn)],
             ['Token id' => $token->jti],
-            ['Bound to' => null === $confirmation ? '(nothing: a bearer token)' : sprintf('certificate, x5t#S256 %s', $confirmation->x5tS256())],
-        );
+        ];
+
+        // Only what this command did. Without --certificate, configuration or
+        // a hook may still have written `cnf`, and this table does not read
+        // the token back to find out: a sealed one could not be read anyway.
+        if (null !== $confirmation) {
+            $rows[] = ['Bound to' => sprintf('certificate, x5t#S256 %s', $confirmation->x5tS256())];
+        }
+
+        $io->definitionList(...$rows);
 
         return Command::SUCCESS;
     }
@@ -288,7 +302,7 @@ final class CreateTokenCommand extends Command
         try {
             return Confirmation::certificateThumbprint(CertificateThumbprint::ofPem($pem));
         } catch (InvalidKeyException $e) {
-            return sprintf('"%s" does not hold one (%s)', $path, $e->getMessage());
+            return sprintf('"%s" does not hold one PEM certificate (%s)', $path, $e->getMessage());
         }
     }
 

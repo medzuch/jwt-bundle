@@ -62,7 +62,8 @@ final class AccessTokenIssuer
      * @param array<string, mixed>        $claims
      * @param non-empty-list<string>|null $audience     narrows `aud` for one token, for
      *                                                 minting to one of several resource servers; null uses the configured audience
-     * @param Confirmation|null           $confirmation binds the token to a key its holder proves, as `cnf`; null mints a bearer token
+     * @param Confirmation|null           $confirmation binds the token to a key its holder proves, as a `cnf` no hook may change.
+     *                                                 Null contributes no `cnf`: configuration, $claims or a hook still may
      *
      * @throws LogicException for a confirmation given alongside a `cnf` in $claims
      */

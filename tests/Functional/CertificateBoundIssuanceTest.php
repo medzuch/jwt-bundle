@@ -159,6 +159,38 @@ final class CertificateBoundIssuanceTest extends KernelTestCase
         self::issuer()->issue('user-7', confirmation: self::bindingTo('alice'));
     }
 
+    #[TestDox('a listener cannot rebind a bound token either')]
+    public function testListenerCannotRebind(): void
+    {
+        self::bootKernel();
+        self::listener()->adjust = ['cnf' => ['x5t#S256' => self::thumbprint('mallory')]];
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('A listener on JwtIssuingEvent cannot set the reserved claim "cnf"');
+
+        self::issuer()->issue('user-7', confirmation: self::bindingTo('alice'));
+    }
+
+    /**
+     * The 1.4 rule on purpose: only a binding passed to issue() is closed to
+     * hooks. Closing a configured one too would break a listener that strips
+     * `cnf` today, and belongs in a release that says so.
+     */
+    #[TestDox('a listener may still strip a configured cnf when issue() was given no confirmation')]
+    public function testListenerMayStripAConfiguredCnf(): void
+    {
+        self::bootKernel(['medzuch_jwt' => self::configuration(['cnf' => ['x5t#S256' => self::thumbprint('alice')]])]);
+        self::listener()->remove = ['cnf'];
+
+        $token = self::issuer()->issue('user-7');
+        self::assertArrayNotHasKey('cnf', self::payload($token->value));
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('A listener on JwtIssuingEvent cannot remove the reserved claim "cnf"');
+
+        self::issuer()->issue('user-7', confirmation: self::bindingTo('alice'));
+    }
+
     #[TestDox('without a confirmation, cnf stays open to hooks, as it was before I10')]
     public function testUnboundTokenLeavesCnfToHooks(): void
     {
@@ -204,6 +236,24 @@ final class CertificateBoundIssuanceTest extends KernelTestCase
         yield 'not a certificate' => ['-----BEGIN PRIVATE KEY-----', 'does not hold one'];
     }
 
+    #[TestDox('jwt:token:create says nothing about a binding it did not make')]
+    public function testCommandWithoutCertificateClaimsNothing(): void
+    {
+        $tester = self::create([]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringNotContainsString('Bound to', $tester->getDisplay());
+    }
+
+    #[TestDox('jwt:token:create refuses a blank --certificate rather than minting unbound')]
+    public function testCommandRefusesABlankCertificate(): void
+    {
+        $tester = self::create(['--certificate' => '']);
+
+        self::assertSame(Command::INVALID, $tester->getStatusCode());
+        self::assertStringContainsString('--certificate names a PEM file, and is not empty', $tester->getDisplay());
+    }
+
     #[TestDox('jwt:token:create refuses --certificate together with --claim cnf')]
     public function testCommandRefusesTwoBindings(): void
     {
@@ -228,6 +278,16 @@ final class CertificateBoundIssuanceTest extends KernelTestCase
 
         self::presenting('mallory');
         self::assertSame(RejectionReason::CertificateMismatch, self::refusalReason($token));
+    }
+
+    #[TestDox('TestTokenFactory: a cnf in $claims replaces the factory\'s binding, so a test can mint a bad one')]
+    public function testFactoryClaimsOverrideTheBinding(): void
+    {
+        $token = TestTokenFactory::hmac(self::ISSUER, self::AUDIENCE, self::SECRET)
+            ->boundToCertificate(self::certificate('alice'))
+            ->token('user-7', claims: ['cnf' => ['jkt' => 'not-a-thumbprint']]);
+
+        self::assertSame(['jkt' => 'not-a-thumbprint'], self::payload($token)['cnf'] ?? null);
     }
 
     #[TestDox('TestTokenFactory::boundToCertificate() refuses what is not one certificate')]
