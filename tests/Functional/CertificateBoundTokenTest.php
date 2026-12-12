@@ -42,6 +42,7 @@ use Symfony\Component\Security\Http\AccessToken\AccessTokenHandlerInterface;
 #[CoversClass(RejectionReason::class)]
 final class CertificateBoundTokenTest extends WebTestCase
 {
+    use GeneratesClientCertificates;
     use RestoresExceptionHandler;
 
     private const SECRET = 'a-shared-secret-of-at-least-32-bytes!';
@@ -51,9 +52,6 @@ final class CertificateBoundTokenTest extends WebTestCase
     private const PROXY = '10.0.0.1';
     private const HEADER = 'X-SSL-Client-Cert';
     private const VARIABLE_ENV = 'JWT_TEST_CLIENT_CERT_VARIABLE';
-
-    /** @var array<string, string> PEM by name, one key pair and one certificate each */
-    private static array $certificates = [];
 
     /**
      * Trusted proxies are static on Request, so a test that sets them would
@@ -503,50 +501,5 @@ final class CertificateBoundTokenTest extends WebTestCase
             ->expiresIn(new DateInterval('PT1H'));
 
         return (string) (null === $shape ? $builder : $shape($builder))->build();
-    }
-
-    /** RFC 8705 §3.1, computed by OpenSSL rather than by the library. */
-    private static function thumbprint(string $name): string
-    {
-        $digest = openssl_x509_fingerprint(self::certificate($name), 'sha256', true);
-        self::assertIsString($digest);
-
-        return rtrim(strtr(base64_encode($digest), '+/', '-_'), '=');
-    }
-
-    private static function der(string $name): string
-    {
-        $body = preg_replace('/-----(BEGIN|END) CERTIFICATE-----|\s+/', '', self::certificate($name));
-        self::assertIsString($body);
-
-        $der = base64_decode($body, true);
-        self::assertIsString($der);
-
-        return $der;
-    }
-
-    /**
-     * A self-signed certificate, which RFC 8705 §2.2 allows a client to bind
-     * a token to: the binding needs the certificate, not a chain above it.
-     */
-    private static function certificate(string $name): string
-    {
-        if (isset(self::$certificates[$name])) {
-            return self::$certificates[$name];
-        }
-
-        $key = openssl_pkey_new(['private_key_type' => \OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-
-        $csr = openssl_csr_new(['commonName' => $name], $key, ['digest_alg' => 'sha256']);
-        self::assertNotFalse($csr);
-        self::assertNotTrue($csr);
-
-        $certificate = openssl_csr_sign($csr, null, $key, 1, ['digest_alg' => 'sha256']);
-        self::assertNotFalse($certificate);
-        self::assertTrue(openssl_x509_export($certificate, $pem));
-        self::assertIsString($pem);
-
-        return self::$certificates[$name] = $pem;
     }
 }

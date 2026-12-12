@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Medzuch\JwtBundle\Command;
 
+use Medzuch\Jwt\Exception\InvalidKeyException;
+use Medzuch\Jwt\Jwt\Confirmation;
+use Medzuch\Jwt\Key\CertificateThumbprint;
 use Medzuch\JwtBundle\Issuer\AccessTokenIssuer;
 use Medzuch\JwtBundle\Issuer\ReservedClaims;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -54,6 +57,7 @@ final class CreateTokenCommand extends Command
             ->addOption('audience', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Narrow "aud" to these for this token. Repeat for several')
             ->addOption('ttl', null, InputOption::VALUE_REQUIRED, 'Lifetime in seconds, overriding the issuer\'s')
             ->addOption('claim', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Extra claim as name=value. Repeat for several. Values are strings')
+            ->addOption('certificate', null, InputOption::VALUE_REQUIRED, 'Bind the token to this client certificate (a PEM file), as "cnf.x5t#S256" (RFC 8705)')
             ->addOption('raw', null, InputOption::VALUE_NONE, 'Print the token alone, for a shell to capture')
             ->setHelp(<<<'HELP'
                 Mints one access token through a configured issuer.
@@ -61,6 +65,7 @@ final class CreateTokenCommand extends Command
                   <info>%command.full_name% alice --scope reports.read --scope reports.write</info>
                   <info>%command.full_name% svc-billing --ttl 60 --audience https://reports.example.com</info>
                   <info>TOKEN=$(bin/console %command.name% alice --raw)</info>
+                  <info>%command.full_name% svc-billing --certificate client.pem</info>
 
                 Every option after the subject narrows what configuration already decided,
                 exactly as the arguments of AccessTokenIssuer::issue() do — because that is
@@ -71,6 +76,11 @@ final class CreateTokenCommand extends Command
                 claims are set from the arguments above and cannot be given with --claim;
                 "client_id" and "scope" can, and they replace the configured client id and
                 --scope respectively, which is the issuer's own rule for a caller's claims.
+
+                --certificate binds the token to a client certificate: a consumer with
+                "mtls" then accepts it only over a connection that presented that
+                certificate. The file holds one PEM certificate, not its key and not a
+                chain. It replaces --claim cnf, so the two cannot be given together.
 
                 What comes out is a working credential for as long as it lives. It is on
                 your screen and in your shell history; --raw keeps it out of a log file at
@@ -141,6 +151,31 @@ final class CreateTokenCommand extends Command
             return Command::INVALID;
         }
 
+        if (self::isBlank($input->getOption('certificate'))) {
+            $io->error('--certificate names a PEM file, and is not empty.');
+
+            return Command::INVALID;
+        }
+
+        $certificate = self::string($input, 'certificate');
+        $confirmation = null;
+
+        if (null !== $certificate) {
+            if (array_key_exists('cnf', $claims)) {
+                $io->error('--certificate writes "cnf" itself, so it cannot be given with --claim cnf.');
+
+                return Command::INVALID;
+            }
+
+            $confirmation = self::confirmation($certificate);
+
+            if (!$confirmation instanceof Confirmation) {
+                $io->error(sprintf('--certificate: %s.', $confirmation));
+
+                return Command::INVALID;
+            }
+        }
+
         $ttl = self::ttl($input);
 
         if (false === $ttl) {
@@ -166,6 +201,7 @@ final class CreateTokenCommand extends Command
             $claims,
             $ttl,
             [] === $audience ? null : $audience,
+            $confirmation,
         );
 
         if (true === $input->getOption('raw')) {
@@ -179,14 +215,23 @@ final class CreateTokenCommand extends Command
         $io->section('Token');
         $io->writeln($token->value);
 
-        $io->definitionList(
+        $rows = [
             ['Issuer' => $name],
             ['Subject' => $subject],
             ['Scopes' => [] === $scopes ? '(none)' : implode(' ', $scopes)],
             ['Audience' => [] === $audience ? '(the issuer\'s)' : implode(', ', $audience)],
             ['Expires in' => sprintf('%d seconds', $token->expiresIn)],
             ['Token id' => $token->jti],
-        );
+        ];
+
+        // Only what this command did. Without --certificate, configuration or
+        // a hook may still have written `cnf`, and this table does not read
+        // the token back to find out: a sealed one could not be read anyway.
+        if (null !== $confirmation) {
+            $rows[] = ['Bound to' => sprintf('certificate, x5t#S256 %s', $confirmation->x5tS256())];
+        }
+
+        $io->definitionList(...$rows);
 
         return Command::SUCCESS;
     }
@@ -237,6 +282,28 @@ final class CreateTokenCommand extends Command
         }
 
         return $claims;
+    }
+
+    /**
+     * @return Confirmation|string the binding, or why there is none
+     */
+    private static function confirmation(string $path): Confirmation|string
+    {
+        if (!is_file($path) || !is_readable($path)) {
+            return sprintf('"%s" is not a readable file', $path);
+        }
+
+        $pem = file_get_contents($path);
+
+        if (false === $pem) {
+            return sprintf('"%s" could not be read', $path);
+        }
+
+        try {
+            return Confirmation::certificateThumbprint(CertificateThumbprint::ofPem($pem));
+        } catch (InvalidKeyException $e) {
+            return sprintf('"%s" does not hold one PEM certificate (%s)', $path, $e->getMessage());
+        }
     }
 
     /**

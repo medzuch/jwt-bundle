@@ -305,6 +305,10 @@ runs for tokens it was never asked about, so one quietly rewriting `scope` would
 token in the application. Configuration and the `issue()` call may still set them — both are
 places where someone decided *this* token deliberately.
 
+`cnf` joins them on a token the caller bound with `issue(confirmation: …)`, for the same reason:
+a hook that removed it would hand out a bearer token where the caller asked for a bound one.
+Without a confirmation, `cnf` is an ordinary claim, as it was before.
+
 ### Knowing what was issued
 
 `JwtIssuedEvent` arrives once the token is signed, for audit and metrics:
@@ -1632,14 +1636,44 @@ Then the consumer:
 - **accepts** a token whose `cnf.x5t#S256` matches the certificate on the request;
 - **refuses** one bound to a different certificate, as `certificate_mismatch`;
 - **refuses** a bound token when no certificate it can believe arrived, as `certificate_missing`;
-- **refuses** a token bound by any other method, a DPoP key (`cnf.jkt`) among them, as
+- **refuses** a token whose `cnf` names no certificate, a DPoP key (`cnf.jkt`) among them, as
   `claims_refused`. Accepting it would make a sender-constrained token a bearer token at the one
-  consumer that did not check its binding;
+  consumer that noticed `cnf`;
 - **refuses** a token with no `cnf` at all, as `claims_refused`. Set `required: false` while
   your issuer still mints unbound tokens: a bound token is held to its certificate either way.
 
 The response to every refusal is Symfony's `401` with `error="invalid_token"`, which is what
 RFC 8705 §3 asks for. The reason stays on `JwtRejectedEvent` and in the profiler.
+
+### Issuing a certificate-bound token
+
+An issuer binds a token when the call asks for it. Where the client authenticated to your token
+endpoint over mutual TLS, bind the token to that certificate (RFC 8705 §3.1):
+
+```php
+use Medzuch\Jwt\Jwt\Confirmation;
+use Medzuch\Jwt\Key\CertificateThumbprint;
+
+$certificate = $request->server->get('SSL_CLIENT_CERT');
+
+$token = $this->issuer->issue(
+    'svc-billing',
+    scopes: ['invoices:read'],
+    confirmation: Confirmation::certificateThumbprint(CertificateThumbprint::ofPem($certificate)),
+);
+```
+
+The token carries `cnf.x5t#S256`. A consumer with `mtls` holds it to that certificate, and one
+without accepts it as a bearer token (DEC-10, below). Read the certificate where the handshake
+left it, by the rules in the next section: a header is only as good as the proxy that wrote it.
+
+The binding is the caller's. It is written as `cnf` before any claim provider or
+`JwtIssuingEvent` listener runs, so they can read it, and one that sets or removes `cnf` on a
+bound token throws. A `cnf` in `issuers.*.claims` is replaced by it, and a `cnf` in the same
+call's `claims` is refused, since a token is bound once. A token minted without a confirmation
+leaves `cnf` to the hooks, as before.
+
+From the console, `jwt:token:create --certificate client.pem` does the same.
 
 ### Where the certificate comes from
 
@@ -2444,6 +2478,10 @@ only where an issuer is configured — an application that mints nothing has no 
 in a builder; `client_id` and `scope` are accepted and override the configured client id and
 `--scope`, which is the issuer's own rule for a caller's claims.
 
+`--certificate client.pem` binds the token to that client certificate, as `cnf.x5t#S256`, for a
+consumer with `mtls` ([Certificate-bound tokens](#certificate-bound-tokens)). The file holds one
+PEM certificate, not its key and not a chain, and `--claim cnf` cannot be given with it.
+
 `jwt:token:inspect` does two things, and the first needs no configuration at all. It decodes:
 header, claims, and the moments among them rendered as moments, so `exp` reads *expired 4 minutes
 ago* rather than as a number. Then, given a consumer, it verifies — through that consumer's own
@@ -2615,6 +2653,21 @@ returns a token that opens and is then refused for its expiry, rather than one r
 envelope for the wrong reason. The algorithm and the key are given as objects rather than names
 because they are one decision — a `dir` recipient's key is bound to the content algorithm while a
 wrapping one is bound to the key-management algorithm, and a pair of strings could not say which.
+
+For a consumer with `mtls`, bind what the factory mints to a certificate, and present the same
+certificate on the request:
+
+```php
+$tokens = TestTokenFactory::hmac('https://issuer.test', 'https://api.test', $secret)
+    ->boundToCertificate($clientPem);
+
+$client->request('GET', '/api/reports', server: [
+    'HTTP_AUTHORIZATION' => 'Bearer ' . $tokens->token('alice'),
+    'SSL_CLIENT_CERT' => $clientPem,
+]);
+```
+
+A `cnf` in a call's `$claims` still wins, so a test can mint a malformed binding on purpose.
 
 **It reads no configuration, deliberately.** A test that mints from the same container it
 verifies against cannot catch a configuration mistake: an `audience` wrong in both halves agrees

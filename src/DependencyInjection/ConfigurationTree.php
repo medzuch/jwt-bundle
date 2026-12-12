@@ -1078,7 +1078,7 @@ final class ConfigurationTree
     private static function configureCertificateBinding(NodeBuilder $consumer): void
     {
         $mtls = $consumer->arrayNode('mtls')
-            ->info('Hold this consumer\'s tokens to the client certificate of the request they arrive on (RFC 8705 §3): a token whose `cnf.x5t#S256` names a certificate is accepted only over a connection that presented it. Name where the certificate arrives — `server` when TLS ends at the web server running PHP, `header` when a proxy forwards it — and exactly one of the two. A token bound by any other method, a DPoP key among them, is refused: this consumer would otherwise accept it as a bearer token.');
+            ->info('Hold this consumer\'s tokens to the client certificate of the request they arrive on (RFC 8705 §3): a token whose `cnf.x5t#S256` names a certificate is accepted only over a connection that presented it. Name where the certificate arrives — `server` when TLS ends at the web server running PHP, `header` when a proxy forwards it — and exactly one of the two. A token whose `cnf` names no certificate, a DPoP key among them, is refused: this consumer would otherwise accept it as a bearer token.');
 
         $mtls->validate()
             ->ifTrue(static fn(mixed $value): bool => is_array($value) && (null === ($value['header'] ?? null)) === (null === ($value['server'] ?? null)))

@@ -13,6 +13,9 @@ use Medzuch\Jwt\Algorithm\Signing\Hs256;
 use Medzuch\Jwt\Algorithm\Signing\Hs384;
 use Medzuch\Jwt\Algorithm\Signing\Hs512;
 use Medzuch\Jwt\Algorithm\SigningAlgorithm;
+use Medzuch\Jwt\Exception\InvalidKeyException;
+use Medzuch\Jwt\Jwt\Confirmation;
+use Medzuch\Jwt\Key\CertificateThumbprint;
 use Medzuch\Jwt\Key\HmacKey;
 use Medzuch\Jwt\Key\Key;
 use Medzuch\Jwt\Key\PrivateKey;
@@ -50,6 +53,7 @@ final class TestTokenFactory
         private readonly int $ttl = 300,
         private readonly ?ClockInterface $clock = null,
         private readonly ?TokenEnvelope $envelope = null,
+        private readonly ?Confirmation $confirmation = null,
     ) {
         $this->audience = $audience;
     }
@@ -112,6 +116,21 @@ final class TestTokenFactory
         return $this->copy(envelope: new TokenEnvelope($keyManagement, $contentEncryption, $recipientKey));
     }
 
+    /**
+     * Tokens bound to this client certificate (RFC 8705 §3.1), for a consumer
+     * with `mtls`. The test then presents the same certificate on the request,
+     * in whichever server variable or header that consumer reads.
+     *
+     * A `cnf` passed in `$claims` still wins, so a test can mint a malformed
+     * binding on purpose.
+     *
+     * @throws InvalidKeyException for anything but one PEM certificate
+     */
+    public function boundToCertificate(string $pem): self
+    {
+        return $this->copy(confirmation: Confirmation::certificateThumbprint(CertificateThumbprint::ofPem($pem)));
+    }
+
     public function withClientId(string $clientId): self
     {
         return $this->copy(clientId: $clientId);
@@ -165,8 +184,8 @@ final class TestTokenFactory
     }
 
     /**
-     * The one place the seven constructor arguments are listed positionally.
-     * Six `with…()` methods each re-listing them is six chances to transpose
+     * The one place the nine constructor arguments are listed positionally.
+     * Seven `with…()` methods each re-listing them is seven chances to transpose
      * two, and a suite that only ever mints valid tokens would not notice.
      *
      * @param non-empty-list<string>|null $audience
@@ -178,6 +197,7 @@ final class TestTokenFactory
         ?int $ttl = null,
         ?ClockInterface $clock = null,
         ?TokenEnvelope $envelope = null,
+        ?Confirmation $confirmation = null,
     ): self {
         return new self(
             $issuer ?? $this->issuer,
@@ -188,6 +208,7 @@ final class TestTokenFactory
             $ttl ?? $this->ttl,
             $clock ?? $this->clock,
             $envelope ?? $this->envelope,
+            $confirmation ?? $this->confirmation,
         );
     }
 
@@ -263,6 +284,10 @@ final class TestTokenFactory
 
         if ([] !== $scopes) {
             $builder = $builder->scope($scopes);
+        }
+
+        if (null !== $this->confirmation) {
+            $builder = $builder->confirmedBy($this->confirmation);
         }
 
         foreach ($claims as $name => $value) {

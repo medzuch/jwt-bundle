@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Medzuch\JwtBundle\Issuer;
 
+use Medzuch\Jwt\Jwt\Confirmation;
+
 /**
  * What is being minted, handed to everything the application hooks into
  * issuance: claim providers (I3) and the events around them (I4).
@@ -17,6 +19,10 @@ namespace Medzuch\JwtBundle\Issuer;
  * `$issuerName` is the configured name — `default`, `partners` — not the `iss`
  * value. It is what an application writes in its own configuration, and so what
  * a provider serving one issuer of several recognises.
+ *
+ * `$confirmation` is the binding the caller gave `issue()` (I10), or null for a
+ * bearer token. Where there is one, the token's `cnf` is the caller's and no
+ * hook may write or remove it.
  */
 final class TokenIssuance
 {
@@ -31,5 +37,6 @@ final class TokenIssuance
         public readonly array $audience,
         public readonly int $ttl,
         public readonly string $jti,
+        public readonly ?Confirmation $confirmation = null,
     ) {}
 }

@@ -32,9 +32,9 @@
 > request carrying no token, so optional identity is firewall configuration,
 > documented and pinned by the suite. C16 followed on the 1.3.0 floor: a
 > consumer with `mtls` holds a token to the client certificate it was bound to,
-> read from the request rather than through an authenticator of its own. Still
-> open in the phase: DPoP, the issuing half of mTLS binding (I10), token
-> exchange, and introspection. D6's Flex recipe is closed the
+> read from the request rather than through an authenticator of its own, and
+> I10 is its issuing half: `issue()` takes the confirmation to write. Still
+> open in the phase: DPoP, token exchange, and introspection. D6's Flex recipe is closed the
 > other way, by DEC-9: dropped rather than built.
 >
 > Phases 0 through 4 of §7 shipped in v1.0.0: PEM and JWK
@@ -278,6 +278,7 @@ default and adds no runtime cost when unconfigured.
 | I7 | Security Event Token issuer (emit RISC/CAEP events to relying parties). **Landed in Phase 5** as `security_events.issuers`. Hands back the library's builder rather than an argument list, since what varies between two SETs is the events; delivery (RFC 8935 push, RFC 8936 poll) stays the application's | `SetProfile::issuer()` | T3 |
 | I8 | Encrypted/nested issuance (sign-then-encrypt). **Landed in Phase 5** as `issuers.<name>.jwe`, one key and one algorithm of each kind where the reading side takes lists — a receiver accepts what its senders still use, a sender picks. `replicated_claims` copies a claim into the outer header for an intermediary that holds no key (RFC 7519 §5.3), read back out of the signed token so the two cannot drift | `NestedJwtBuilder` | T3 |
 | I9 | Refresh-token *contract* only: `RefreshTokenStoreInterface` + an opaque-token generator, with an optional Doctrine implementation in a separate sub-package; JWT-based refresh tokens are deliberately not offered. **Landed in Phase 5** as `Refresh\RefreshTokenStoreInterface`, `RefreshToken`, `RefreshTokenRecord` and `medzuch_jwt.refresh_token_generator`. `consume()` spends a token and reports a previous spend in one call, because a `find()` and a `delete()` have a window between them and that window is where a token is used twice; a record that comes back `alreadyUsed` is the signal RFC 9700 §4.14.2 asks an application to act on, and it names two revocations rather than one — `revokeGrant()` for the lineage a replay implicates, `revokeAllFor()` for a password change or a logout everywhere. Scopes, clients and devices are not in the interface: it answers whether a presented string is a live token and whose, and a session model lives on the implementing class. No configuration section: the lifetime belongs to the flow that mints the token, and a `refresh_tokens` key would advertise persistence this package does not have | bundle | T3 (see §8) |
+| I10 | Certificate-bound issuance (RFC 8705 §3.1), the issuing half of C16. **Landed in Phase 5** as a trailing `?Confirmation $confirmation` on `AccessTokenIssuer::issue()`, written as `cnf` among the caller's claims, so it replaces a configured `cnf` and is refused beside one in the same call. Reserved from providers and listeners on that token only: reserving `cnf` everywhere would break a 1.x provider that writes it today, and the danger is a hook rewriting or removing a binding somebody asked for, not one writing `cnf` on a bearer token. `TokenIssuance` carries the confirmation, `jwt:token:create --certificate` reads a PEM file, `TestTokenFactory::boundToCertificate()` binds test tokens. A `Confirmation` takes a DPoP `jkt` as well, so DPoP's issuing side needs no new argument | `Confirmation::certificateThumbprint()`, `CertificateThumbprint::ofPem()` | T3 |
 
 ### 3.3 Key management
 
@@ -324,7 +325,7 @@ default and adds no runtime cost when unconfigured.
   protection on the proof's `jti` — reuses C9's denylist.
 - **mTLS-bound tokens (RFC 8705)** — compare `cnf.x5t#S256` to the client
   certificate the proxy forwarded. The comparison is C16; minting the binding
-  from `AccessTokenIssuer` is I10, still to come. A consumer that should accept
+  from `AccessTokenIssuer` is I10. A consumer that should accept
   either a certificate or a DPoP key from one issuer needs a confirmation
   policy enforcing more than one method (DEC-10).
 - **Token exchange (RFC 8693)** and **client credentials** helpers for
@@ -702,8 +703,8 @@ IdP issues an ID token  →  app's consumer "partner_idp"
   C12/I8, I6 — and the rows that needed nothing from it: K7, K8, C11, and C15,
   which turned out to be firewall configuration rather than code. I9 followed,
   as the contract §8.1 always meant it to be rather than as storage, and C16
-  after the 1.3.0 floor. Still open: DPoP, mTLS binding's issuing half (I10),
-  token exchange and introspection. Token exchange
+  and I10 after the 1.3.0 floor. Still open: DPoP, token exchange and
+  introspection. Token exchange
   and introspection are not library work: the first is an HTTP grant whose
   `act` and `may_act` claims `withClaim()` already writes, and the second
   needs an HTTP client the library will not take on (Phase C of
@@ -994,7 +995,8 @@ method. That policy is DPoP's design question, not C16's.
 ---
 
 *Library API touchpoints (verified against `medzuch/jwt-php` v1.3.0 `src/`):*
-*`CertificateThumbprint::ofPem()/ofDer()`, `ClaimsSet::confirmation()` and `Confirmation`,*
+*`CertificateThumbprint::ofPem()/ofDer()`, `ClaimsSet::confirmation()` and `Confirmation`*
+*(`certificateThumbprint()`, `toClaim()`), `AccessTokenBuilder::confirmedBy()`,*
 *`AccessTokenProfile::issuer()/consumer()` (audience list, leeway), `IdTokenProfile`,*
 *`SetProfile`,*
 *`ProfileConsumer::parse(string): ClaimsSet` (throws `JwtException`),*
