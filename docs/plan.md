@@ -11,10 +11,12 @@
 > login), OIDC relying party (verify a third-party IdP's tokens via JWKS),
 > service-to-service caller, or all of the above in one process.
 >
-> **Status.** This is v1.4.0, which releases certificate-bound tokens
-> (RFC 8705): a consumer with `mtls` holds a token to the client certificate of
-> the request it arrives on (C16), and `issue()` takes the confirmation to
-> write into the tokens it mints (I10). A consumer without `mtls` accepts a
+> **Status.** This is v1.5.0, which adds PHP 8.5 to the supported window
+> (DEC-2) and changes nothing else: no source change, the same Symfony window,
+> and `medzuch/jwt-php ^1.3`, which resolves to 1.4 on 8.5. v1.4.0 before it
+> released certificate-bound tokens (RFC 8705): a consumer with `mtls` holds a
+> token to the client certificate of the request it arrives on (C16), and
+> `issue()` takes the confirmation to write into the tokens it mints (I10). A consumer without `mtls` accepts a
 > bound token as a bearer token, as before (DEC-10). v1.3.0 before it moved the
 > floor to `medzuch/jwt-php ^1.3`, whose confirmation primitives both build on.
 > v1.2.0 released I9, the refresh-token contract: a `Refresh\` namespace naming the
